@@ -1,13 +1,15 @@
 <div align="center">
 
+<img src="docs/logo.png" width="120" height="120" alt="Thingory Logo" />
+
+<h1>Thingory · 物志</h1>
+
 <p>
   <img alt="Android" src="https://img.shields.io/badge/Android-API%2026%2B-315C4A?style=flat-square&logo=android&logoColor=white" />
   <img alt="iOS" src="https://img.shields.io/badge/iOS-arm64-315C4A?style=flat-square&logo=apple&logoColor=white" />
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Multiplatform-315C4A?style=flat-square&logo=kotlin&logoColor=white" />
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-AGPL--3.0-555555?style=flat-square" /></a>
 </p>
-
-<h1>Thingory · 物志</h1>
 
 <p>本地优先的个人物品账本。</p>
 
