@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.yarn/dist
+.yarn/install-state.gz
+.yarn/cache
+
+# Server runtime data（SQLite + blobs + backups）
+server/data/
+
+# Databases
+*.db
+*.db-wal
+*.db-shm
+
+# Environment / secrets
+.env
+.env.local
+
+# Android signing keystores (NEVER commit release keys)
+*.jks
+*.keystore
+**/*.jks
+**/*.keystore
+
+# macOS
+.DS_Store
+
+# Kotlin / Gradle（client）
+.kotlin/
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+
+# Logs
+*.log

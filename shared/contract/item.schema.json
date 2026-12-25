@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thingory.dev/schemas/item.v1.json",
+  "title": "Item",
+  "type": "object",
+  "required": ["uuid", "name", "tagIds", "createdAt", "updatedAt"],
+  "properties": {
+    "uuid":            { "type": "string", "maxLength": 36 },
+    "name":            { "type": "string", "maxLength": 200 },
+    "categoryId":      { "type": ["integer", "null"], "description": "分类自增 id；null=未分类" },
+    "roomId":          { "type": ["string", "null"], "maxLength": 36 },
+    "tagIds":          { "type": "array", "items": { "type": "integer" } },
+    "purchasePrice":   { "type": ["integer", "null"], "minimum": 0, "description": "最小货币单位（分/美分）；null=未记录" },
+    "currency":        { "enum": ["CNY", "USD"], "default": "CNY", "description": "人民币/美元可选（2026-09-04 决策 Q11）" },
+    "purchaseAt":      { "type": ["integer", "null"], "description": "epoch ms；null=未记录" },
+    "channel":         { "type": ["string", "null"], "maxLength": 100 },
+    "coverImageHash":  { "type": ["string", "null"], "description": "sha256，指向 /api/v1/blobs/{hash}" },
+    "notes":           { "type": ["string", "null"], "maxLength": 10000 },
+    "createdAt":       { "type": "string", "format": "date-time", "description": "ISO-8601（服务端生成）" },
+    "updatedAt":       { "type": "string", "format": "date-time", "description": "ISO-8601；LWW 时钟" },
+    "deletedAt":       { "type": ["string", "null"], "format": "date-time", "description": "软删墓碑" }
+  },
+  "additionalProperties": false
+}

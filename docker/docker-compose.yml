@@ -1,0 +1,34 @@
+# Thingory 服务端 Compose。用法：
+#   cp .env.example docker/.env   # 然后编辑 docker/.env（至少设置 THINGORY_SECRET）
+#   docker compose -f docker/docker-compose.yml up -d --build
+#
+# 说明：当前镜像以 tsx 直接运行 TS 源码；待服务端加入构建产物后，
+# Dockerfile 会增加独立 build 阶段以缩小镜像（见 docker/Dockerfile 头注释）。
+
+services:
+  thingory:
+    build:
+      context: ..            # 仓库根目录作为 context（Dockerfile 内按 server/ 相对路径拷贝）
+      dockerfile: docker/Dockerfile
+    image: thingory-server:latest
+    container_name: thingory
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    env_file:
+      - .env                 # docker/.env；AI key、THINGORY_SECRET 等都在这里
+    environment:
+      PORT: "8787"
+      # 崩溃上报：SENTRY_DSN 留空即关闭（默认）
+      SENTRY_DSN: "${SENTRY_DSN:-}"
+    volumes:
+      - thingory-data:/app/server/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  thingory-data:

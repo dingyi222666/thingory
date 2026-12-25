@@ -1,0 +1,5 @@
+Prism UI for Compose Multiplatform (:prism-ui)
+
+This module is a Kotlin / Compose Multiplatform port of prism_ui
+(https://github.com/chen08209/prism_ui, v0.2.0), licensed under GNU GPL v3.0.
+HCT color math is derived from Material Color Utilities (Apache-2.0).

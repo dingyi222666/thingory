@@ -1,0 +1,13 @@
+# Thingory server
+node_modules/
+data/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+.eslintcache
+.env
+# 旧单工程构建产物 + 可重建的插件 bundle dist（admin-web/dist 例外：产物随包提交）
+/dist/
+/packages/shared-lib/dist/
+/packages/plugin-*/dist/

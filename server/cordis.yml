@@ -1,0 +1,57 @@
+# Thingory — cordis 官方 CLI 启动清单（`yarn start` = node_modules/.bin/cordis 读本文件）。
+#
+# 形态：顶层列表，每项 { name, config }。包化迁移后 name 全部为包名：
+#  - @thingory/*：yarn workspaces 包（packages/*，node_modules 符号链接），
+#    官方 loader 经 Node 标准解析（exports.default）装载各包 `yarn build` 产出的
+#    dist/index.js esbuild bundle（--packages=external；@thingory/shared 等在
+#    运行时经同一 node_modules 单实例解析）；@thingory/admin 例外——零构建纯
+#    ESM JS（exports 直指 src/index.js），client/ 产物随包提交；
+#  - @cordisjs/plugin-webui：npm 包（YAML 中 @ 开头需引号）。
+# 顺序即装载顺序（web 先起 HTTP；database 提供 db 就绪屏障；依赖经各插件的
+# inject 声明由 cordis 保证，顺序仅影响启动可见性）。
+#
+# per-plugin config：字段均可省略 → 回退「环境变量 > 内置缺省」。显式写定的值优先于
+# 环境变量（冒烟的 SMOKE_START=cli 模式依赖 env 覆盖，故本清单刻意省略可被 env 覆盖的
+# 字段，仅示范开关/策略类配置）。
+#   web:            { host, port, publicDir }     # env: HOST / PORT
+#   database:       { path, seed }                # env: THINGS_DB；seed=false 关闭默认分类
+#   auth:           { secret }                    # env: THINGORY_SECRET
+#   blobs/backup:   { dataDir }                   # env: THINGS_DATA
+#   backup:         { keep, intervalMs, startup } # 备份保留份数/周期/启动即备份开关
+- name: '@thingory/core'
+  config: {}
+- name: '@thingory/web'
+  config: {}
+# —— 管理台（cordis-webui 官方体系）——
+# @cordisjs/plugin-webui：实现 webui 服务，在本机 plugin-server 的 HTTP 实例上挂
+#   控制台 shell（uiPath='' 即服务根路径，SPA 回退兜底在全部既有路由之后）与
+#   WebSocket 通道。config（字段均可省略回退官方缺省）：
+#   uiPath: ''            控制台挂载前缀（缺省 '' = 服务根；显式留空即根挂载）
+#   apiPath: /cordis-ws   WebSocket 端点（缺省 /api；改道避开 /api/v1 REST 命名空间）
+#   selfUrl/open/head/heartbeat/devMode...  见 @cordisjs/plugin-webui 0.8.2 Config
+- name: '@cordisjs/plugin-webui'
+  config:
+    uiPath: ''
+    apiPath: /cordis-ws
+- name: '@thingory/database'
+  config: {}
+- name: '@thingory/auth'
+  config: {}
+- name: '@thingory/items'
+  config: {}
+- name: '@thingory/sync'
+  config: {}
+- name: '@thingory/blobs'
+  config: {}
+- name: '@thingory/ai'
+  config: {}
+- name: '@thingory/export'
+  config: {}
+- name: '@thingory/backup'
+  config:
+    keep: 14
+    intervalMs: 86400000
+    startup: true
+- name: '@thingory/console'
+  config:
+    keep: 14

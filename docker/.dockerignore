@@ -1,0 +1,21 @@
+# docker build context 排除清单。
+#
+# 注意：Docker 默认只读取 context 根目录的 .dockerignore。
+# 本文件配合 BuildKit 的 per-Dockerfile ignore 约定使用——
+# 若需自动生效，可复制为仓库根的 `docker/Dockerfile.dockerignore`
+# （或直接复制为根 .dockerignore）。构建命令：
+#   docker build -f docker/Dockerfile -t thingory-server .
+
+# 只需要 server/，其余一律排除
+client/
+docker/
+.github/
+.git/
+.gitignore
+*.md
+.env
+.env.*
+**/.DS_Store
+**/node_modules
+server/data/
+server/.yarn/install-state.gz

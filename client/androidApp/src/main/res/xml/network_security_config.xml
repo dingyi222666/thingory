@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全配置（Android 9+ 默认禁止明文 HTTP）。
+  自托管的核心场景就是局域网 HTTP（http://192.168.x.x:7140），故允许明文。
+  安全提示：公网/跨网访问务必在服务端前置 HTTPS 反向代理（如 Caddy），
+  并不要把明文端口暴露到公网。详见根 README 的自托管章节。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

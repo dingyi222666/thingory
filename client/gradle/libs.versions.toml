@@ -1,0 +1,131 @@
+# =============================================================================
+# Thingory / 物志 —— client 版本目录（Version Catalog）
+# 版本核实日期：2026-09-16（来源：Maven Central / Google Maven maven-metadata.xml）
+#
+# 状态：全量升级到最新版本，启用 M3 Expressive（material3 1.13.0-alpha01）。
+#       M3E 说明：Google 已移除独立 MaterialExpressiveTheme composable，
+#       M3E 通过 MaterialTheme(motionScheme = MotionScheme.expressive()) 启用。
+# =============================================================================
+
+[versions]
+
+# ---- 核心 ----
+kotlin = "2.4.21"                        # 最新稳定（对齐 Koog 1.5.0 stdlib）
+composeMultiplatform = "1.13.0-alpha01"  # 最新 alpha（匹配 material3 1.13.0-alpha01 M3E）
+ktor = "3.6.0"                           # 最新稳定
+coil = "3.6.2"                           # 最新稳定
+room = "2.8.5"                           # 最新稳定
+lifecycle = "2.11.0"                     # 最新稳定
+navigationCompose = "2.10.0-beta01"      # 最新 beta（2.9.2 → 2.10.0-beta01）
+datastore = "1.3.0-alpha11"              # 最新 alpha
+kotlinxSerializationJson = "1.12.0-RC"  # 最新 RC
+kotlinxCoroutines = "1.11.0"             # 最新稳定
+kotlinxDatetime = "0.8.0"                # 最新稳定
+koin = "4.2.2"                           # 最新稳定
+filekit = "0.16.0"                       # 最新稳定
+kermit = "2.2.0"                         # 最新稳定
+turbine = "1.2.1"
+mockk = "1.14.11"
+kotlinxIoCore = "0.9.1"
+spotless = "8.10.2"                      # 最新稳定
+materialIcons = "1.7.3"                  # 最新稳定（独立坐标停更）
+jetbrainsMaterial3 = "1.13.0-alpha01"    # M3 Expressive（MotionScheme/ButtonGroup/LoadingIndicator 等）
+kyantBackdrop = "2.0.1"                  # Compose Multiplatform Liquid Glass (Android minSdk 21 + iOS Skiko)
+koog = "1.5.0"                           # JetBrains Koog KMP AI Agent 框架
+koogBeta = "1.5.0-beta"                  # Koog Google Gemini 客户端（beta 模块）
+
+# ---- Android 构建 ----
+agp = "9.4.0"               # 最新稳定
+ksp = "2.3.12"              # 最新稳定
+androidxSqlite = "2.7.1"    # Room 2.8.5 配套
+activityCompose = "1.14.0-alpha02" # 最新 alpha
+
+# Android 构建参数
+compileSdk = "37"
+targetSdk = "36"
+minSdk = "26"
+
+[libraries]
+
+# --- Kotlinx ---
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinxDatetime" }
+kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "kotlinxIoCore" }
+
+# --- Ktor client ---
+ktor-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+
+# --- Coil 3 ---
+coil = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+
+# --- Room KMP + SQLite ---
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidxSqlite" }
+
+# --- AndroidX KMP 线 ---
+jetbrains-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+jetbrains-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
+androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastore" }
+
+# --- Android 仅 ---
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+
+# --- JetBrains Koog (KMP AI Agent) ---
+koog-agents-core = { module = "ai.koog:agents-core", version.ref = "koog" }
+koog-agents-event-handler = { module = "ai.koog:agents-features-event-handler", version.ref = "koog" }
+koog-http-client-ktor = { module = "ai.koog:http-client-ktor", version.ref = "koog" }
+koog-anthropic-client = { module = "ai.koog:prompt-executor-anthropic-client", version.ref = "koog" }
+koog-google-client = { module = "ai.koog:prompt-executor-google-client", version.ref = "koogBeta" }
+
+# --- Compose Multiplatform 直接坐标 ---
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "jetbrainsMaterial3" }
+kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "kyantBackdrop" }
+
+# --- Material 图标 ---
+compose-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "materialIcons" }
+compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "materialIcons" }
+
+# --- DI ---
+koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
+koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
+koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
+koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
+
+# --- Coil 3 网络 ---
+coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+
+# --- 选图/文件 ---
+filekit-core = { module = "io.github.vinceglb:filekit-core", version.ref = "filekit" }
+filekit-dialogs = { module = "io.github.vinceglb:filekit-dialogs", version.ref = "filekit" }
+filekit-coil = { module = "io.github.vinceglb:filekit-coil", version.ref = "filekit" }
+
+# --- 日志 ---
+kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
+
+# --- 测试 ---
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+
+[plugins]
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidKmpLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

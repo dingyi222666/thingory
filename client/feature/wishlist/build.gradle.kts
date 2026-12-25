@@ -1,0 +1,32 @@
+// feature:wishlist —— 心愿单
+// 保留 android target（androidJvm 运行时变体），原因见 shared/build.gradle.kts 头注。
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidKmpLibrary)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    android {
+        namespace = "com.thingory.feature.wishlist"
+        compileSdk = libs.versions.compileSdk.get().toInt()
+        minSdk = libs.versions.minSdk.get().toInt()
+    }
+
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(":core:designsystem"))
+            // CMP 1.12 起 compose.* accessor 弃用，改直接坐标
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            // Material 图标（空态星标/FAB 加号）
+            implementation(libs.compose.material.icons.core)
+        }
+    }
+}

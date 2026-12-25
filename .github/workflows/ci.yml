@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  server:
+    name: server (typecheck + db 冒烟)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Yarn Berry（server/.yarnrc.yml: nodeLinker: node-modules）
+      - name: Enable corepack (yarn)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      # node:test / minato 冒烟（建表/CRUD/事务/自增 rev）。
+      # server/package.json 目前没有独立 test script，先以 db:test 兜底；
+      # 待服务端补上 `yarn test`（node:test）后替换为：yarn test
+      - name: DB smoke test
+        run: yarn db:test
+
+  # client:
+  #   —— 待 CI 环境具备 Android SDK / JDK（如 android-actions/setup-android 或
+  #   setup-java + gradle 缓存）后启用以下 gradle job：
+  #
+  # client:
+  #   name: client (Android build)
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-java@v4
+  #       with:
+  #         distribution: temurin
+  #         java-version: 17
+  #     - uses: android-actions/setup-android@v3
+  #     - uses: gradle/actions/setup-gradle@v4
+  #     - name: Build (Android)
+  #       run: ./gradlew :composeApp:assembleDebug --no-daemon
+  #       working-directory: client
