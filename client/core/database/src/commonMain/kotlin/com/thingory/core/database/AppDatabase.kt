@@ -1,7 +1,9 @@
 package com.thingory.core.database
 
+import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
@@ -29,6 +31,7 @@ import com.thingory.shared.domain.BUILT_IN_CATEGORIES
     version = 3,
     exportSchema = true,
 )
+@ConstructedBy(AppDatabaseConstructor::class)
 @TypeConverters(TagIdsConverter::class)
 abstract class AppDatabase : RoomDatabase() {
 
@@ -93,4 +96,10 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
     }
+}
+
+/** Room KMP 构造器：由 KSP 在 Android / iOS 各目标自动生成 actual 实现。 */
+@Suppress("KotlinNoActualForExpect", "NO_ACTUAL_FOR_EXPECT")
+expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
+    override fun initialize(): AppDatabase
 }

@@ -35,6 +35,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.savedstate.read
 import com.prismui.components.BannerLevel
 import com.prismui.components.NavigationDockItem
 import com.prismui.components.PrismBannerHost
@@ -84,6 +85,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.launch
 import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
+import org.koin.core.module.Module
 import org.koin.dsl.koinConfiguration
 
 object Routes {
@@ -112,8 +114,8 @@ private val dockItems = listOf(
 private val dockRoutes = setOf(Routes.WALL, Routes.WISHLIST, Routes.STATS, Routes.SETTINGS)
 
 @Composable
-fun App() {
-    KoinApplication(configuration = koinConfiguration(declaration = { modules(appModules) }), content = {
+fun App(extraModules: List<Module> = emptyList()) {
+    KoinApplication(configuration = koinConfiguration(declaration = { modules(appModules + extraModules) }), content = {
         val categoryDao = koinInject<CategoryDao>()
         val itemDao = koinInject<ItemDao>()
         val itemRepository = koinInject<ItemRepository>()
@@ -285,7 +287,7 @@ fun App() {
                                 previousEntryId = previousEntryId,
                             ) {
                                 DetailScreen(
-                                    id = entry.arguments?.getString("id").orEmpty(),
+                                    id = entry.arguments?.read { getStringOrNull("id") }.orEmpty(),
                                     onBack = { safeBack(entry) },
                                 )
                             }

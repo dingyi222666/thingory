@@ -1,0 +1,251 @@
+name: iOS Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '自定义版本号（留空则自动生成 0.1.0-dev.<short_sha>）'
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios:
+    name: Build iOS arm64 Unsigned IPA
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Inspect Xcode toolchain
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+
+      - name: Resolve version and build parameters
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+            IS_TAG_RELEASE="true"
+          else
+            TRIMMED_VERSION="$(printf '%s' "${INPUT_VERSION_NAME}" | xargs)"
+            if [[ -n "${TRIMMED_VERSION}" ]]; then
+              VERSION_NAME="${TRIMMED_VERSION}"
+            else
+              VERSION_NAME="0.1.0-dev.${SHORT_SHA}"
+            fi
+            IS_TAG_RELEASE="false"
+          fi
+
+          SAFE_VERSION_NAME="${VERSION_NAME//\//-}"
+          # iOS CFBundleShortVersionString 保持纯数字 X.Y.Z（避免 TrollStore/AltStore/SideStore 解析预发布后缀异常）
+          if [[ "${VERSION_NAME}" =~ ^([0-9]+(\.[0-9]+){0,2}) ]]; then
+            IOS_MARKETING_VERSION="${BASH_REMATCH[1]}"
+          else
+            IOS_MARKETING_VERSION="0.1.0"
+          fi
+
+          IPA_FILENAME="thingory-${SAFE_VERSION_NAME}-ios-unsigned.ipa"
+
+          {
+            echo "THINGORY_VERSION_NAME=${VERSION_NAME}"
+            echo "THINGORY_VERSION_CODE=${VERSION_CODE}"
+            echo "IOS_MARKETING_VERSION=${IOS_MARKETING_VERSION}"
+            echo "IPA_FILENAME=${IPA_FILENAME}"
+            echo "IS_TAG_RELEASE=${IS_TAG_RELEASE}"
+          } >> "${GITHUB_ENV}"
+
+          echo "Resolved iOS build parameters:"
+          echo "  THINGORY_VERSION_NAME=${VERSION_NAME}"
+          echo "  IOS_MARKETING_VERSION=${IOS_MARKETING_VERSION}"
+          echo "  THINGORY_VERSION_CODE=${VERSION_CODE}"
+          echo "  IPA_FILENAME=${IPA_FILENAME}"
+          echo "  IS_TAG_RELEASE=${IS_TAG_RELEASE}"
+
+      - name: Build KMP iOS arm64 Release framework
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --no-daemon --console=plain
+
+          FRAMEWORK_DIR="$(pwd)/composeApp/build/bin/iosArm64/releaseFramework"
+          if [[ ! -d "${FRAMEWORK_DIR}/ComposeApp.framework" ]]; then
+            echo "::error::未找到编译产物 ${FRAMEWORK_DIR}/ComposeApp.framework"
+            ls -la "${FRAMEWORK_DIR}" || true
+            exit 1
+          fi
+
+          echo "IOS_FRAMEWORK_DIR=${FRAMEWORK_DIR}" >> "${GITHUB_ENV}"
+
+      - name: Build unsigned iOS arm64 app with xcodebuild
+        run: |
+          set -euo pipefail
+
+          IOS_BUILD_DIR="${RUNNER_TEMP}/ios-build"
+          rm -rf "${IOS_BUILD_DIR}"
+          mkdir -p "${IOS_BUILD_DIR}"
+
+          # 跳过 Xcode Run Script 阶段的重复 Gradle 调用，直接链接上一步产出的静态 ComposeApp.framework
+          OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES \
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "${IOS_BUILD_DIR}" \
+            CONFIGURATION_BUILD_DIR="${IOS_BUILD_DIR}/Release-iphoneos" \
+            FRAMEWORK_SEARCH_PATHS="${IOS_FRAMEWORK_DIR}" \
+            MARKETING_VERSION="${IOS_MARKETING_VERSION}" \
+            CURRENT_PROJECT_VERSION="${THINGORY_VERSION_CODE}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+          APP_BUNDLE="${IOS_BUILD_DIR}/Release-iphoneos/iosApp.app"
+          if [[ ! -d "${APP_BUNDLE}" ]]; then
+            echo "::error::未找到 xcodebuild 产物 ${APP_BUNDLE}"
+            find "${IOS_BUILD_DIR}" -maxdepth 3 || true
+            exit 1
+          fi
+
+          lipo -info "${APP_BUNDLE}/iosApp" || file "${APP_BUNDLE}/iosApp"
+          echo "IOS_APP_BUNDLE=${APP_BUNDLE}" >> "${GITHUB_ENV}"
+
+      - name: Package unsigned IPA and compute SHA-256
+        run: |
+          set -euo pipefail
+
+          DIST_DIR="${RUNNER_TEMP}/thingory-ios-dist"
+          PAYLOAD_STAGE="${RUNNER_TEMP}/ipa-stage"
+          rm -rf "${DIST_DIR}" "${PAYLOAD_STAGE}"
+          mkdir -p "${DIST_DIR}" "${PAYLOAD_STAGE}/Payload"
+
+          ditto "${IOS_APP_BUNDLE}" "${PAYLOAD_STAGE}/Payload/iosApp.app"
+
+          TARGET_IPA="${DIST_DIR}/${IPA_FILENAME}"
+          (
+            cd "${PAYLOAD_STAGE}"
+            zip -qry "${TARGET_IPA}" Payload
+          )
+
+          (
+            cd "${DIST_DIR}"
+            shasum -a 256 "${IPA_FILENAME}" > "${IPA_FILENAME}.sha256"
+          )
+
+          IPA_SHA256="$(awk '{print $1}' "${DIST_DIR}/${IPA_FILENAME}.sha256")"
+          IPA_SIZE_HUMAN="$(du -h "${TARGET_IPA}" | awk '{print $1}')"
+
+          {
+            echo "DIST_DIR=${DIST_DIR}"
+            echo "TARGET_IPA=${TARGET_IPA}"
+            echo "TARGET_SHA256_FILE=${DIST_DIR}/${IPA_FILENAME}.sha256"
+            echo "IPA_SHA256=${IPA_SHA256}"
+            echo "IPA_SIZE_HUMAN=${IPA_SIZE_HUMAN}"
+          } >> "${GITHUB_ENV}"
+
+          {
+            echo "## Thingory iOS Build Summary"
+            echo ""
+            echo "| 项目 | 值 |"
+            echo "| --- | --- |"
+            echo "| 版本名 | \`${THINGORY_VERSION_NAME}\` |"
+            echo "| iOS Marketing Version | \`${IOS_MARKETING_VERSION}\` |"
+            echo "| Build Number | \`${THINGORY_VERSION_CODE}\` |"
+            echo "| 架构 / 签名 | \`arm64 / unsigned\` |"
+            echo "| 文件名 | \`${IPA_FILENAME}\` |"
+            echo "| 文件大小 | \`${IPA_SIZE_HUMAN}\` |"
+            echo "| SHA-256 | \`${IPA_SHA256}\` |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: thingory-ios-${{ env.THINGORY_VERSION_NAME }}-unsigned
+          path: |
+            ${{ env.TARGET_IPA }}
+            ${{ env.TARGET_SHA256_FILE }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish iOS IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          TAG="${GITHUB_REF_NAME}"
+          PRERELEASE_FLAG=()
+          if [[ "${TAG}" == *-* ]]; then
+            PRERELEASE_FLAG=(--prerelease)
+          fi
+
+          RELEASE_NOTES="$(cat <<EOF
+          ### iOS 无签名 IPA 产物信息（arm64 真机）
+
+          - **文件**: \`${IPA_FILENAME}\`
+          - **版本**: \`${THINGORY_VERSION_NAME}\` (CFBundleShortVersionString \`${IOS_MARKETING_VERSION}\`, Build \`${THINGORY_VERSION_CODE}\`)
+          - **架构 / 签名**: \`arm64 / unsigned\`（可通过 TrollStore / AltStore / SideStore / 爱思助手签名安装）
+          - **大小**: \`${IPA_SIZE_HUMAN}\`
+          - **SHA-256**: \`${IPA_SHA256}\`
+
+          校验命令：
+          \`\`\`bash
+          shasum -a 256 -c ${IPA_FILENAME}.sha256
+          \`\`\`
+          EOF
+          )"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} 已存在，追加/覆盖上传最新 iOS IPA 与 SHA-256 校验文件。"
+            gh release upload "${TAG}" "${TARGET_IPA}" "${TARGET_SHA256_FILE}" --clobber
+          else
+            if ! gh release create "${TAG}" \
+              "${TARGET_IPA}" \
+              "${TARGET_SHA256_FILE}" \
+              --title "Thingory ${TAG}" \
+              --notes "${RELEASE_NOTES}" \
+              --generate-notes \
+              ${PRERELEASE_FLAG[@]+"${PRERELEASE_FLAG[@]}"}; then
+              echo "检测到并发创建的 Release ${TAG}，回退为追加上传。"
+              gh release upload "${TAG}" "${TARGET_IPA}" "${TARGET_SHA256_FILE}" --clobber
+            fi
+          fi

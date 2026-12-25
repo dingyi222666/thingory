@@ -77,5 +77,11 @@ kotlin {
             // onAppCreate() 桥：ComponentActivity + setContent（App() 的 Compose 编译在本模块完成）
             implementation(libs.androidx.activity.compose)
         }
+        iosMain.dependencies {
+            // iOS 侧 Coil ImageLoader + Ktor3 Darwin 网络拉图（与 Android 侧 coil-network-okhttp 对齐）
+            implementation(libs.coil)
+            implementation(libs.coil.network.ktor3)
+            implementation(libs.ktor.client.darwin)
+        }
     }
 }

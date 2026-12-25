@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,8 +50,8 @@ import com.prismui.theme.PrismTheme
 import com.prismui.theme.SurfaceLevel
 import com.thingory.core.designsystem.ThingoryTopBar
 
-private const val THINGORY_REPO_URL = "https://github.com/thingory/thingory"
-private const val THINGORY_ISSUES_URL = "https://github.com/thingory/thingory/issues"
+private const val THINGORY_REPO_URL = "https://github.com/dingyi222666/thingory"
+private const val THINGORY_ISSUES_URL = "https://github.com/dingyi222666/thingory/issues"
 private const val PRISM_UI_REPO_URL = "https://github.com/chen08209/prism_ui"
 
 @Suppress("DEPRECATION")
@@ -60,16 +61,21 @@ fun AboutScreen(
     onLicensesClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
     val clipboardManager = LocalClipboardManager.current
     val bannerState = rememberPrismBannerHostState()
     var showLicenseSummary by rememberSaveable { mutableStateOf(false) }
 
-    fun copyLink(url: String) {
-        clipboardManager.setText(AnnotatedString(url))
-        bannerState.show(
-            title = "已复制链接",
-            level = BannerLevel.Success,
-        )
+    fun openLink(url: String) {
+        runCatching {
+            uriHandler.openUri(url)
+        }.onFailure {
+            clipboardManager.setText(AnnotatedString(url))
+            bannerState.show(
+                title = "已复制链接",
+                level = BannerLevel.Success,
+            )
+        }
     }
 
     val colorScheme = PrismTheme.colorScheme
@@ -141,18 +147,11 @@ fun AboutScreen(
             PrismSection(title = "项目") {
                 PrismBadgeListRow(
                     title = "源代码",
-                    subtitle = "github.com/thingory/thingory",
+                    subtitle = "github.com/dingyi222666/thingory",
                     glyph = Glyphs.Link,
                     tone = GlyphTone.Connection,
-                    onClick = { copyLink(THINGORY_REPO_URL) },
-                    trailing = {
-                        GlyphIcon(
-                            glyph = Glyphs.Copy,
-                            size = 16.dp,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    showChevron = false,
+                    onClick = { openLink(THINGORY_REPO_URL) },
+                    showChevron = true,
                 )
                 PrismDivider(startIndent = 58.dp)
                 PrismBadgeListRow(
@@ -160,15 +159,8 @@ fun AboutScreen(
                     subtitle = "GitHub Issues",
                     glyph = Glyphs.Info,
                     tone = GlyphTone.Settings,
-                    onClick = { copyLink(THINGORY_ISSUES_URL) },
-                    trailing = {
-                        GlyphIcon(
-                            glyph = Glyphs.Copy,
-                            size = 16.dp,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    showChevron = false,
+                    onClick = { openLink(THINGORY_ISSUES_URL) },
+                    showChevron = true,
                 )
             }
 
@@ -178,15 +170,8 @@ fun AboutScreen(
                     subtitle = "chen08209/prism_ui",
                     glyph = Glyphs.Palette,
                     tone = GlyphTone.Connection,
-                    onClick = { copyLink(PRISM_UI_REPO_URL) },
-                    trailing = {
-                        GlyphIcon(
-                            glyph = Glyphs.Copy,
-                            size = 16.dp,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    showChevron = false,
+                    onClick = { openLink(PRISM_UI_REPO_URL) },
+                    showChevron = true,
                 )
             }
 

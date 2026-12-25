@@ -37,7 +37,7 @@
 
 ## 下载与构建
 
-前往 GitHub Releases 获取 APK，或通过 [android-release.yml](.github/workflows/android-release.yml)（`gh workflow run android-release.yml`）自动打包。
+前往 [GitHub Releases](https://github.com/dingyi222666/thingory/releases) 获取 APK，或通过 [android-release.yml](.github/workflows/android-release.yml)（`gh workflow run android-release.yml`）自动打包。
 
 ```bash
 cd client && ./gradlew :androidApp:assembleDebug   # 编译 Debug APK

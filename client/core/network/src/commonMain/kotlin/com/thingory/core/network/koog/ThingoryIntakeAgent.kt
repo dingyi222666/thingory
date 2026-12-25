@@ -1430,7 +1430,9 @@ internal class CandidateCollector {
             result[idx] = queriesByItem[idx]?.takeIf { it.isNotBlank() } ?: item.name
         }
         queriesByItem.forEach { (idx, q) ->
-            result.putIfAbsent(idx, q)
+            if (idx !in result) {
+                result[idx] = q
+            }
         }
         result
     }

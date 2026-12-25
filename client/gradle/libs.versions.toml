@@ -105,6 +105,7 @@ koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 
 # --- Coil 3 网络 ---
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 
 # --- 选图/文件 ---
 filekit-core = { module = "io.github.vinceglb:filekit-core", version.ref = "filekit" }

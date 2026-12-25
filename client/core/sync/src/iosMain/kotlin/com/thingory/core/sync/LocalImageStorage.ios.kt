@@ -24,9 +24,13 @@ actual fun createLocalImageStorage(): LocalImageStorage = IosLocalImageStorage()
 private class IosLocalImageStorage : LocalImageStorage {
 
     private fun coversDirPath(): String {
-        val documents = NSFileManager.defaultManager
-            .URLsForDirectory(NSDocumentDirectory, NSUserDomainMask)
-            .first()
+        val documents = NSFileManager.defaultManager.URLForDirectory(
+            directory = NSDocumentDirectory,
+            inDomain = NSUserDomainMask,
+            appropriateForURL = null,
+            create = true,
+            error = null,
+        )
         val base = requireNotNull(documents?.path) { "无法定位 Documents 目录" }
         val dir = "$base/item_covers"
         NSFileManager.defaultManager.createDirectoryAtPath(

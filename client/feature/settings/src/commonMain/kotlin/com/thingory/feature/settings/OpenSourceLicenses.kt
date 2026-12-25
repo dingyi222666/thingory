@@ -65,7 +65,7 @@ object OpenSourceLicenses {
             version = THINGORY_APP_VERSION,
             license = LicenseSpdx.AGPL_3_0,
             category = LicenseCategory.PROJECT,
-            url = "https://github.com/thingory/thingory",
+            url = "https://github.com/dingyi222666/thingory",
             description = "个人物品与订阅管理",
             notice = "Copyright (C) 2026 Thingory Contributors. Licensed under GNU AGPL-3.0.",
         ),
