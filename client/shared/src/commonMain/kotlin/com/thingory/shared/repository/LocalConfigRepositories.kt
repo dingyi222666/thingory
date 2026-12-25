@@ -138,6 +138,29 @@ fun interface WebSearchTester {
 }
 
 /**
+ * GitHub Release 最新版本信息。
+ */
+data class AppUpdateInfo(
+    val tagName: String,
+    val versionName: String,
+    val releaseName: String,
+    val releaseNotes: String,
+    val releasePageUrl: String,
+    val androidApkUrl: String? = null,
+    val androidApkSizeBytes: Long? = null,
+    val iosIpaUrl: String? = null,
+    val iosIpaSizeBytes: Long? = null,
+    val publishedAt: String? = null,
+)
+
+/**
+ * 应用检查更新端口（隔离 feature:settings 与 core:network 编译依赖）。
+ */
+fun interface AppUpdateChecker {
+    suspend fun fetchLatestRelease(): Result<AppUpdateInfo>
+}
+
+/**
  * 本地持久化最近若干次 AI 整理快照（支持跨重启一键全部撤销与单条撤回）。
  */
 interface OrganizeSnapshotStore {

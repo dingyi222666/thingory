@@ -6,6 +6,7 @@ import com.thingory.core.database.RoomItemRepository
 import com.thingory.core.database.RoomSubscriptionRepository
 import com.thingory.core.database.RoomTaxonomyRepository
 import com.thingory.core.database.appDatabaseBuilder
+import com.thingory.core.network.GitHubReleaseUpdateChecker
 import com.thingory.core.network.httpClientProvider
 import com.thingory.core.network.koog.KoogLlmGateway
 import com.thingory.core.network.koog.ThingoryIntakeAgent
@@ -26,6 +27,7 @@ import com.thingory.feature.settings.SettingsViewModel
 import com.thingory.feature.stats.StatsViewModel
 import com.thingory.feature.subscription.SubscriptionViewModel
 import com.thingory.feature.wall.WallViewModel
+import com.thingory.shared.repository.AppUpdateChecker
 import com.thingory.shared.repository.AppearanceRepository
 import com.thingory.shared.repository.ItemEventRepository
 import com.thingory.shared.repository.ItemRepository
@@ -114,6 +116,7 @@ val networkModule: Module = module {
     single { PageImageExtractor(get(), get()) }
     single { ThingoryIntakeAgent(get(), get(), get()) }
     single { ThingoryOrganizerAgent(get(), get()) }
+    single<AppUpdateChecker> { GitHubReleaseUpdateChecker(get()) }
 }
 
 val viewModelModule: Module = module {
@@ -152,6 +155,7 @@ val viewModelModule: Module = module {
             webSearchTester = get(),
             appearanceRepository = get(),
             localDataTransfer = get(),
+            appUpdateChecker = get(),
         )
     }
     factory { SubscriptionViewModel(subscriptionRepository = get()) }

@@ -62,7 +62,7 @@ object OpenSourceLicenses {
             id = "thingory",
             name = "Thingory",
             author = "Thingory Contributors",
-            version = THINGORY_APP_VERSION,
+            version = FALLBACK_APP_VERSION,
             license = LicenseSpdx.AGPL_3_0,
             category = LicenseCategory.PROJECT,
             url = "https://github.com/dingyi222666/thingory",

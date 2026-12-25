@@ -26,8 +26,6 @@ import com.thingory.core.designsystem.ThingoryLargeTopBar
 import com.thingory.shared.domain.BackupSummary
 import org.koin.compose.viewmodel.koinViewModel
 
-internal const val THINGORY_APP_VERSION = "0.1.0"
-
 @Composable
 fun SettingsScreen(
     onLlmConfigClicked: () -> Unit = {},
@@ -45,6 +43,7 @@ fun SettingsScreen(
     val backupSummary by viewModel.backupSummary.collectAsState()
     val appearance = LocalThingoryAppearance.current
     val dockBottomPadding = LocalDockBottomPadding.current
+    val appVersion = rememberAppVersionName()
 
     LaunchedEffect(Unit) {
         viewModel.refreshBackupSummary()
@@ -117,7 +116,7 @@ fun SettingsScreen(
             PrismSection(title = "其他") {
                 PrismBadgeListRow(
                     title = "关于",
-                    valueText = THINGORY_APP_VERSION,
+                    valueText = appVersion,
                     glyph = Glyphs.Info,
                     tone = GlyphTone.System,
                     onClick = onAboutClicked,

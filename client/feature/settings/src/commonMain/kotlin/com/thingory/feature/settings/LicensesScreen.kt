@@ -66,16 +66,23 @@ fun LicensesScreen(
     var selectedSpdxName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val appVersion = rememberAppVersionName()
+    val allLibraries = remember(appVersion) {
+        OpenSourceLicenses.all.map { lib ->
+            if (lib.id == "thingory") lib.copy(version = appVersion) else lib
+        }
+    }
+
     val selectedSpdx = remember(selectedSpdxName) {
         selectedSpdxName?.let { name -> LicenseSpdx.entries.firstOrNull { it.name == name } }
     }
-    val selectedLibrary = remember(selectedLibraryId) {
-        selectedLibraryId?.let { id -> OpenSourceLicenses.all.firstOrNull { it.id == id } }
+    val selectedLibrary = remember(selectedLibraryId, allLibraries) {
+        selectedLibraryId?.let { id -> allLibraries.firstOrNull { it.id == id } }
     }
 
-    val filteredLibraries = remember(query, selectedSpdx) {
+    val filteredLibraries = remember(query, selectedSpdx, allLibraries) {
         val needle = query.trim().lowercase()
-        OpenSourceLicenses.all.filter { lib ->
+        allLibraries.filter { lib ->
             val spdxMatch = selectedSpdx == null || lib.license == selectedSpdx
             val textMatch = needle.isEmpty() ||
                 lib.name.lowercase().contains(needle) ||

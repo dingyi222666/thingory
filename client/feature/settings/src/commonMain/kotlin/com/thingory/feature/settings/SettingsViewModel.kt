@@ -7,6 +7,8 @@ import com.thingory.shared.domain.BackupSummary
 import com.thingory.shared.domain.LlmConfig
 import com.thingory.shared.domain.WebSearchConfig
 import com.thingory.shared.domain.WebSearchTestResult
+import com.thingory.shared.repository.AppUpdateChecker
+import com.thingory.shared.repository.AppUpdateInfo
 import com.thingory.shared.repository.AppearanceRepository
 import com.thingory.shared.repository.LlmConfigRepository
 import com.thingory.shared.repository.LlmConnectionTester
@@ -44,6 +46,15 @@ data class BackupActionFeedback(
     val isError: Boolean = false,
 )
 
+/** 应用检查更新状态。 */
+sealed interface AppUpdateUiState {
+    data object Idle : AppUpdateUiState
+    data object Checking : AppUpdateUiState
+    data class UpToDate(val currentVersion: String, val latestVersion: String) : AppUpdateUiState
+    data class UpdateAvailable(val currentVersion: String, val info: AppUpdateInfo) : AppUpdateUiState
+    data class Failed(val message: String) : AppUpdateUiState
+}
+
 class SettingsViewModel(
     private val llmConfigRepository: LlmConfigRepository,
     private val llmConnectionTester: LlmConnectionTester,
@@ -52,6 +63,7 @@ class SettingsViewModel(
     private val webSearchTester: WebSearchTester,
     private val appearanceRepository: AppearanceRepository,
     private val localDataTransfer: LocalDataTransfer,
+    private val appUpdateChecker: AppUpdateChecker,
 ) : ViewModel() {
 
     val llmConfig: StateFlow<LlmConfig> = llmConfigRepository.config
@@ -110,6 +122,11 @@ class SettingsViewModel(
 
     private val _importFeedback = MutableStateFlow<BackupActionFeedback?>(null)
     val importFeedback: StateFlow<BackupActionFeedback?> = _importFeedback.asStateFlow()
+
+    // ---- GitHub Releases 检查更新状态 ----
+
+    private val _appUpdateState = MutableStateFlow<AppUpdateUiState>(AppUpdateUiState.Idle)
+    val appUpdateState: StateFlow<AppUpdateUiState> = _appUpdateState.asStateFlow()
 
     init {
         refreshBackupSummary()
@@ -370,6 +387,113 @@ class SettingsViewModel(
         _exportFeedback.value = null
         _importFeedback.value = null
     }
+
+    // ---- GitHub Releases 检查更新 ----
+
+    fun checkForUpdates(currentVersion: String) {
+        if (_appUpdateState.value is AppUpdateUiState.Checking) return
+        val normalizedCurrent = normalizeVersionText(currentVersion)
+        _appUpdateState.value = AppUpdateUiState.Checking
+        viewModelScope.launch {
+            appUpdateChecker.fetchLatestRelease()
+                .onSuccess { info ->
+                    val normalizedLatest = normalizeVersionText(info.versionName.ifBlank { info.tagName })
+                    _appUpdateState.value = if (isNewerVersion(normalizedLatest, normalizedCurrent)) {
+                        AppUpdateUiState.UpdateAvailable(
+                            currentVersion = normalizedCurrent,
+                            info = info,
+                        )
+                    } else {
+                        AppUpdateUiState.UpToDate(
+                            currentVersion = normalizedCurrent,
+                            latestVersion = normalizedLatest,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _appUpdateState.value = AppUpdateUiState.Failed(
+                        error.message?.takeIf { it.isNotBlank() } ?: "检查更新失败",
+                    )
+                }
+        }
+    }
+
+    fun resetUpdateCheckState() {
+        _appUpdateState.value = AppUpdateUiState.Idle
+    }
+}
+
+internal fun isNewerVersion(latest: String, current: String): Boolean {
+    val latestParsed = parseSemVer(latest) ?: return false
+    val currentParsed = parseSemVer(current) ?: return true
+
+    val maxLen = maxOf(latestParsed.numbers.size, currentParsed.numbers.size)
+    for (i in 0 until maxLen) {
+        val l = latestParsed.numbers.getOrElse(i) { 0 }
+        val c = currentParsed.numbers.getOrElse(i) { 0 }
+        if (l != c) return l > c
+    }
+
+    val latestPre = latestParsed.preRelease
+    val currentPre = currentParsed.preRelease
+    return when {
+        latestPre == null && currentPre != null -> true
+        latestPre != null && currentPre == null -> false
+        latestPre != null && currentPre != null -> comparePreRelease(latestPre, currentPre) > 0
+        else -> false
+    }
+}
+
+private data class ParsedSemVer(
+    val numbers: List<Int>,
+    val preRelease: String?,
+)
+
+private fun normalizeVersionText(raw: String): String =
+    raw.trim().removePrefix("v").removePrefix("V").trim()
+
+private fun parseSemVer(raw: String): ParsedSemVer? {
+    val cleaned = normalizeVersionText(raw).substringBefore('+').trim()
+    if (cleaned.isEmpty()) return null
+    val corePart = cleaned.substringBefore('-').trim()
+    val prePart = cleaned.substringAfter('-', missingDelimiterValue = "").trim().takeIf { it.isNotEmpty() }
+    val segments = corePart.split('.').mapNotNull { part ->
+        val digits = part.trim().takeWhile { it.isDigit() }
+        digits.toIntOrNull()
+    }
+    if (segments.isEmpty()) return null
+    return ParsedSemVer(numbers = segments, preRelease = prePart)
+}
+
+private fun comparePreRelease(latest: String, current: String): Int {
+    val lTokens = latest.split('.', '-').filter { it.isNotEmpty() }
+    val cTokens = current.split('.', '-').filter { it.isNotEmpty() }
+    val minLen = minOf(lTokens.size, cTokens.size)
+    for (i in 0 until minLen) {
+        val l = lTokens[i]
+        val c = cTokens[i]
+        if (l.equals(c, ignoreCase = true)) continue
+        val lInt = l.toIntOrNull()
+        val cInt = c.toIntOrNull()
+        if (lInt != null && cInt != null) {
+            return lInt.compareTo(cInt)
+        }
+        val lRank = preReleaseStageRank(l)
+        val cRank = preReleaseStageRank(c)
+        if (lRank != cRank) {
+            return lRank.compareTo(cRank)
+        }
+        return l.lowercase().compareTo(c.lowercase())
+    }
+    return lTokens.size.compareTo(cTokens.size)
+}
+
+private fun preReleaseStageRank(token: String): Int = when (token.lowercase()) {
+    "dev", "snapshot", "nightly" -> 0
+    "alpha", "a" -> 1
+    "beta", "b" -> 2
+    "rc" -> 3
+    else -> 4
 }
 
 private fun formatByteSize(bytes: Int): String = when {
