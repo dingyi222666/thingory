@@ -27,8 +27,12 @@ import com.thingory.shared.domain.BUILT_IN_CATEGORIES
         ItemEventEntity::class,
         CategoryEntity::class,
         SubscriptionEntity::class,
+        StockItemEntity::class,
+        StockBatchEntity::class,
+        WishEntity::class,
+        WishPriceQuoteEntity::class,
     ],
-    version = 3,
+    version = 5,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -42,6 +46,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
 
     abstract fun subscriptionDao(): SubscriptionDao
+
+    abstract fun stockDao(): StockDao
+
+    abstract fun wishDao(): WishDao
 
     companion object {
         const val DB_FILE_NAME: String = "thingory.db"
@@ -93,6 +101,94 @@ abstract class AppDatabase : RoomDatabase() {
                         )
                     }
                 }
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `stock_items` (" +
+                        "`uuid` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`unit` TEXT NOT NULL, " +
+                        "`category_id` INTEGER, " +
+                        "`location` TEXT, " +
+                        "`alert_days` INTEGER NOT NULL, " +
+                        "`min_quantity` REAL, " +
+                        "`last_unit_price_minor` INTEGER, " +
+                        "`currency` TEXT NOT NULL, " +
+                        "`notes` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, " +
+                        "PRIMARY KEY(`uuid`))",
+                )
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `stock_batches` (" +
+                        "`uuid` TEXT NOT NULL, " +
+                        "`stock_item_uuid` TEXT NOT NULL, " +
+                        "`quantity` REAL NOT NULL, " +
+                        "`expires_at` INTEGER, " +
+                        "`opened_at` INTEGER, " +
+                        "`purchased_at` INTEGER, " +
+                        "`unit_price_minor` INTEGER, " +
+                        "`location` TEXT, " +
+                        "`note` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, " +
+                        "PRIMARY KEY(`uuid`))",
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_stock_batches_stock_item_uuid` ON `stock_batches` (`stock_item_uuid`)",
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_stock_batches_expires_at` ON `stock_batches` (`expires_at`)",
+                )
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE `stock_items` ADD COLUMN `cover_image_uri` TEXT DEFAULT NULL")
+                connection.execSQL("ALTER TABLE `subscriptions` ADD COLUMN `icon_image_uri` TEXT DEFAULT NULL")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `wishes` (" +
+                        "`uuid` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`brand` TEXT, " +
+                        "`model` TEXT, " +
+                        "`target_price_minor` INTEGER, " +
+                        "`currency` TEXT NOT NULL, " +
+                        "`cover_image_uri` TEXT, " +
+                        "`product_url` TEXT, " +
+                        "`notes` TEXT, " +
+                        "`last_compared_at` INTEGER, " +
+                        "`best_price_minor` INTEGER, " +
+                        "`best_platform` TEXT, " +
+                        "`best_summary` TEXT, " +
+                        "`created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, " +
+                        "`deleted_at` INTEGER, " +
+                        "PRIMARY KEY(`uuid`))",
+                )
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `wish_price_quotes` (" +
+                        "`uuid` TEXT NOT NULL, " +
+                        "`wish_uuid` TEXT NOT NULL, " +
+                        "`platform` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`price_minor` INTEGER NOT NULL, " +
+                        "`currency` TEXT NOT NULL, " +
+                        "`promo_note` TEXT, " +
+                        "`source_url` TEXT, " +
+                        "`source_kind` TEXT NOT NULL, " +
+                        "`fetched_at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`uuid`))",
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_wish_price_quotes_wish_uuid` ON `wish_price_quotes` (`wish_uuid`)",
+                )
             }
         }
     }

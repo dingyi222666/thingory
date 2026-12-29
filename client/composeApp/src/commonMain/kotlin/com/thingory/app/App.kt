@@ -18,7 +18,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,10 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.savedstate.read
 import com.prismui.components.BannerLevel
 import com.prismui.components.NavigationDockItem
@@ -61,6 +62,7 @@ import com.thingory.feature.capture.OrganizeLaunchSheet
 import com.thingory.feature.capture.OrganizeReportSheet
 import com.thingory.feature.capture.QuickCaptureSheet
 import com.thingory.feature.detail.DetailScreen
+import com.thingory.feature.detail.DetailTagFilter
 import com.thingory.feature.settings.AboutScreen
 import com.thingory.feature.settings.AppearanceScreen
 import com.thingory.feature.settings.BackupScreen
@@ -69,8 +71,9 @@ import com.thingory.feature.settings.LlmConfigScreen
 import com.thingory.feature.settings.SettingsScreen
 import com.thingory.feature.settings.WebSearchConfigScreen
 import com.thingory.feature.stats.StatsScreen
+import com.thingory.feature.wall.WallFilterState
 import com.thingory.feature.wall.WallScreen
-import com.thingory.feature.wishlist.WishItem
+import com.thingory.feature.wall.WallStatusFilter
 import com.thingory.feature.wishlist.WishlistScreen
 import com.thingory.shared.domain.AgentSheetMode
 import com.thingory.shared.domain.AgentTaskKind
@@ -90,6 +93,8 @@ import org.koin.dsl.koinConfiguration
 
 object Routes {
     const val WALL = "wall"
+    const val WALL_FILTERED =
+        "wall/filtered?categoryId={categoryId}&brand={brand}&model={model}&channel={channel}&sold={sold}&title={title}"
     const val STATS = "stats"
     const val WISHLIST = "wishlist"
     const val SETTINGS = "settings"
@@ -102,6 +107,32 @@ object Routes {
     const val SETTINGS_LICENSES = "settings/licenses"
 
     fun detail(id: String): String = "detail/$id"
+
+    fun wallFiltered(tag: DetailTagFilter): String {
+        val categoryId = (tag as? DetailTagFilter.Category)?.categoryId ?: -1
+        val brand = when (tag) {
+            is DetailTagFilter.Brand -> tag.brand
+            is DetailTagFilter.Model -> tag.brand.orEmpty()
+            else -> ""
+        }
+        val model = (tag as? DetailTagFilter.Model)?.model.orEmpty()
+        val channel = (tag as? DetailTagFilter.Channel)?.channel.orEmpty()
+        val sold = tag is DetailTagFilter.Sold
+        val title = when (tag) {
+            is DetailTagFilter.Category -> tag.label
+            is DetailTagFilter.Brand -> tag.brand
+            is DetailTagFilter.Model -> tag.model
+            is DetailTagFilter.Channel -> tag.channel
+            DetailTagFilter.Sold -> "已出手"
+        }
+        return "wall/filtered" +
+            "?categoryId=$categoryId" +
+            "&brand=${encodeRouteQueryValue(brand)}" +
+            "&model=${encodeRouteQueryValue(model)}" +
+            "&channel=${encodeRouteQueryValue(channel)}" +
+            "&sold=$sold" +
+            "&title=${encodeRouteQueryValue(title)}"
+    }
 }
 
 private val dockItems = listOf(
@@ -154,7 +185,6 @@ fun App(extraModules: List<Module> = emptyList()) {
                 val route = entry.destination.route
                 route != null && route !in dockRoutes
             }
-            val wishes = remember { mutableStateListOf<WishItem>() }
             val scope = rememberCoroutineScope()
             val bannerHostState = rememberPrismBannerHostState()
 
@@ -275,10 +305,86 @@ fun App(extraModules: List<Module> = emptyList()) {
                                         switchDockTab(Routes.WALL)
                                     },
                                     onOpenSubscriptions = {
-                                        requestedWallSubTab = 1
+                                        requestedWallSubTab = 2
                                         switchDockTab(Routes.WALL)
                                     },
                                 )
+                            }
+                        }
+                        composable(
+                            route = Routes.WALL_FILTERED,
+                            arguments = listOf(
+                                navArgument("categoryId") {
+                                    type = NavType.IntType
+                                    defaultValue = -1
+                                },
+                                navArgument("brand") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("model") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("channel") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("sold") {
+                                    type = NavType.BoolType
+                                    defaultValue = false
+                                },
+                                navArgument("title") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                            ),
+                        ) { entry ->
+                            val initialFilter = remember(entry.id) {
+                                val catId = entry.arguments?.read { getInt("categoryId") }?.takeIf { it >= 0 }
+                                val brand = entry.arguments?.read { getStringOrNull("brand") }
+                                    ?.trim()?.takeIf { it.isNotEmpty() }
+                                val model = entry.arguments?.read { getStringOrNull("model") }
+                                    ?.trim()?.takeIf { it.isNotEmpty() }
+                                val channel = entry.arguments?.read { getStringOrNull("channel") }
+                                    ?.trim()?.takeIf { it.isNotEmpty() }
+                                val sold = entry.arguments?.read { getBoolean("sold") } == true
+                                WallFilterState(
+                                    status = if (sold) WallStatusFilter.SOLD else WallStatusFilter.ALL,
+                                    categoryId = catId,
+                                    brand = brand,
+                                    model = model,
+                                    channel = channel,
+                                )
+                            }
+                            val titleOverride = remember(entry.id) {
+                                entry.arguments?.read { getStringOrNull("title") }
+                                    ?.trim()?.takeIf { it.isNotEmpty() }
+                            }
+                            SecondaryPage(
+                                entry = entry,
+                                previousEntryId = previousEntryId,
+                            ) {
+                                var showQuickCapture by rememberSaveable { mutableStateOf(false) }
+
+                                WallScreen(
+                                    onItemClicked = { id -> navController.navigate(Routes.detail(id)) },
+                                    onCaptureClicked = { showQuickCapture = true },
+                                    onSettingsClicked = { navController.navigate(Routes.SETTINGS_LLM) },
+                                    onStatsClicked = { switchDockTab(Routes.STATS) },
+                                    onRequestOrganize = { showOrganizeLaunchSheet = true },
+                                    initialFilter = initialFilter,
+                                    titleOverride = titleOverride,
+                                    onBack = { safeBack(entry) },
+                                )
+
+                                if (showQuickCapture) {
+                                    QuickCaptureSheet(
+                                        onDismissRequest = { showQuickCapture = false },
+                                        onConfigureAi = { navController.navigate(Routes.SETTINGS_LLM) },
+                                        onRequestOrganize = { showOrganizeLaunchSheet = true },
+                                    )
+                                }
                             }
                         }
                         composable(Routes.DETAIL) { entry ->
@@ -289,33 +395,34 @@ fun App(extraModules: List<Module> = emptyList()) {
                                 DetailScreen(
                                     id = entry.arguments?.read { getStringOrNull("id") }.orEmpty(),
                                     onBack = { safeBack(entry) },
+                                    onTagClick = { tag ->
+                                        navController.navigate(Routes.wallFiltered(tag))
+                                    },
                                 )
                             }
                         }
                         composable(Routes.WISHLIST) {
                             PrimaryPageScrimContainer(hasSecondaryVisible = hasSecondaryVisible) {
                                 WishlistScreen(
-                                    wishes = wishes,
-                                    onAddWish = { wish -> wishes.add(wish) },
-                                    onUpdateWish = { updated ->
-                                        val idx = wishes.indexOfFirst { it.id == updated.id }
-                                        if (idx >= 0) wishes[idx] = updated
-                                    },
-                                    onDeleteWish = { target ->
-                                        wishes.removeAll { it.id == target.id }
-                                    },
-                                    onConvertToItem = { wish ->
+                                    onConvertToItem = { entry ->
+                                        val wish = entry.wish
+                                        val purchasePrice = entry.effectiveBestPriceMinor
+                                            ?: wish.targetPriceMinor?.takeIf { it > 0L }
                                         scope.launch {
                                             itemRepository.upsert(
                                                 Item(
                                                     uuid = newItemUuid(),
                                                     name = wish.name,
-                                                    purchasePrice = wish.targetPrice,
-                                                    currency = if (wish.targetPrice != null) wish.currency else null,
+                                                    brand = wish.brand,
+                                                    model = wish.model,
+                                                    purchasePrice = purchasePrice,
+                                                    currency = if (purchasePrice != null) wish.currency else null,
                                                     purchaseAt = nowMs(),
+                                                    channel = entry.effectiveBestPlatform,
+                                                    coverImageHash = wish.coverImageUri,
+                                                    notes = wish.notes,
                                                 ),
                                             )
-                                            wishes.removeAll { it.id == wish.id }
                                             bannerHostState.show(
                                                 title = "已转入家当",
                                                 message = wish.name,
@@ -562,3 +669,24 @@ private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
 @OptIn(ExperimentalUuidApi::class)
 private fun newItemUuid(): String = Uuid.random().toString()
+
+private fun encodeRouteQueryValue(raw: String): String {
+    if (raw.isEmpty()) return ""
+    val sb = StringBuilder()
+    val hex = "0123456789ABCDEF"
+    for (b in raw.encodeToByteArray()) {
+        val c = b.toInt() and 0xFF
+        val unreserved = (c in 'A'.code..'Z'.code) ||
+            (c in 'a'.code..'z'.code) ||
+            (c in '0'.code..'9'.code) ||
+            c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code
+        if (unreserved) {
+            sb.append(c.toChar())
+        } else {
+            sb.append('%')
+            sb.append(hex[c shr 4])
+            sb.append(hex[c and 0x0F])
+        }
+    }
+    return sb.toString()
+}

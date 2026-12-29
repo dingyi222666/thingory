@@ -93,6 +93,42 @@ class PageImageExtractor(
         deduplicateAndBuild(collected, maxResults)
     }
 
+    /**
+     * 提取网页可读纯文本摘要（标题 + 正文片段，空壳页自动回退 Jina Reader），供心愿比价 Agent 读取价格与优惠信息。
+     */
+    suspend fun extractPageSummary(
+        url: String,
+        maxChars: Int = 3_200,
+    ): Result<String> = runSuspendCatching {
+        val targetUrl = normalizeHttpUrl(url)
+            ?: throw IllegalArgumentException("无效的网页地址：$url")
+        val limit = maxChars.coerceIn(400, 12_000)
+
+        val html = runCatching { fetchHtml(targetUrl) }.getOrNull().orEmpty()
+        if (html.isNotBlank()) {
+            val title = extractHtmlTitle(html)
+            val cleaned = html
+                .replace(SCRIPT_STYLE_BLOCK_REGEX, " ")
+                .replace(HTML_TAG_REGEX, " ")
+                .let { unescapeHtml(it) }
+                .replace(WHITESPACE_REGEX, " ")
+                .trim()
+            if (cleaned.length >= 160) {
+                val combined = buildString {
+                    if (title.isNotEmpty()) append("标题：").append(title).append('\n')
+                    append(cleaned)
+                }
+                return@runSuspendCatching combined.take(limit)
+            }
+        }
+
+        val jina = runCatching { fetchViaJinaReader(targetUrl) }.getOrNull().orEmpty().trim()
+        if (jina.isNotEmpty()) {
+            return@runSuspendCatching jina.take(limit)
+        }
+        throw IllegalStateException("未能从该页面读取到有效正文")
+    }
+
     private suspend fun fetchHtml(url: String): String {
         val response = httpClient.get(url) {
             timeout {
@@ -399,6 +435,11 @@ class PageImageExtractor(
             """<script\b[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>""",
             RegexOption.IGNORE_CASE,
         )
+        val SCRIPT_STYLE_BLOCK_REGEX = Regex(
+            """<(script|style|noscript|svg)\b[^>]*>[\s\S]*?</\1>""",
+            RegexOption.IGNORE_CASE,
+        )
+        val HTML_TAG_REGEX = Regex("""<[^>]+>""")
         val META_TAG_REGEX = Regex("""<meta\b[^>]+>""", RegexOption.IGNORE_CASE)
         val LINK_IMAGE_SRC_REGEX = Regex(
             """<link\b[^>]*rel\s*=\s*["']image_src["'][^>]*>""",

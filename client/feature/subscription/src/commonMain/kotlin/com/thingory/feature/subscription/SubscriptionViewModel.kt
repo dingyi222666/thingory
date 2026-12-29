@@ -2,9 +2,15 @@ package com.thingory.feature.subscription
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thingory.shared.domain.ProductImageCandidate
+import com.thingory.shared.domain.RecognizedSubscriptionDraft
 import com.thingory.shared.domain.Subscription
+import com.thingory.shared.repository.EntityAiService
+import com.thingory.shared.repository.LocalImageStorage
 import com.thingory.shared.repository.SubscriptionRepository
 import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -41,6 +47,8 @@ data class SubscriptionUiState(
  */
 class SubscriptionViewModel(
     private val subscriptionRepository: SubscriptionRepository,
+    private val entityAiService: EntityAiService,
+    private val localImageStorage: LocalImageStorage,
 ) : ViewModel() {
 
     val uiState: StateFlow<SubscriptionUiState> = subscriptionRepository.observeSubscriptions()
@@ -59,6 +67,43 @@ class SubscriptionViewModel(
     /** 软删（墓碑，与物品同口径）。 */
     fun delete(uuid: String) {
         viewModelScope.launch { subscriptionRepository.softDelete(uuid, at = nowMs()) }
+    }
+
+    suspend fun saveLocalImage(bytes: ByteArray): Result<String> =
+        localImageStorage.saveImage(bytes)
+
+    suspend fun searchCoverCandidates(query: String): Result<List<ProductImageCandidate>> =
+        entityAiService.searchCoverCandidates(query = query, limit = 9)
+
+    suspend fun downloadCoverToLocal(imageUrl: String): Result<String> =
+        entityAiService.downloadCoverToLocal(imageUrl)
+
+    suspend fun recognizeFromImage(bytes: ByteArray): Result<List<RecognizedSubscriptionDraft>> =
+        entityAiService.recognizeSubscriptionFromImage(imageBytes = bytes)
+
+    @OptIn(ExperimentalUuidApi::class)
+    fun importRecognizedDrafts(drafts: List<RecognizedSubscriptionDraft>) {
+        if (drafts.isEmpty()) return
+        val now = nowMs()
+        viewModelScope.launch {
+            for (draft in drafts) {
+                val cleanName = draft.name.trim()
+                if (cleanName.isEmpty()) continue
+                subscriptionRepository.upsert(
+                    Subscription(
+                        uuid = Uuid.random().toString(),
+                        name = cleanName,
+                        priceMinor = (draft.priceMinor ?: 0L).coerceAtLeast(0L),
+                        currency = draft.currency.trim().ifEmpty { "CNY" },
+                        cycleMonths = draft.cycleMonths.coerceAtLeast(1),
+                        nextChargeAt = draft.nextChargeAt,
+                        notes = draft.notes?.trim()?.takeIf { it.isNotEmpty() },
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+            }
+        }
     }
 
     companion object {

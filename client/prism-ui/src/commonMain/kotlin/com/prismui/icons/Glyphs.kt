@@ -97,6 +97,12 @@ object Glyphs {
         ),
     )
 
+    val Minus = Glyph(
+        shapes = listOf(
+            GlyphPolyline(listOf(GlyphVertex(5f, 12f), GlyphVertex(19f, 12f)), role = GlyphRole.Line),
+        ),
+    )
+
     val More = Glyph(
         shapes = listOf(
             GlyphCircle(12f, 4.2f, 1.65f, role = GlyphRole.Line, solid = true),

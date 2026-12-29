@@ -3,11 +3,14 @@ package com.thingory.app.di
 import com.thingory.core.database.AppDatabase
 import com.thingory.core.database.RoomEventRepository
 import com.thingory.core.database.RoomItemRepository
+import com.thingory.core.database.RoomStockRepository
 import com.thingory.core.database.RoomSubscriptionRepository
 import com.thingory.core.database.RoomTaxonomyRepository
+import com.thingory.core.database.RoomWishRepository
 import com.thingory.core.database.appDatabaseBuilder
 import com.thingory.core.network.GitHubReleaseUpdateChecker
 import com.thingory.core.network.httpClientProvider
+import com.thingory.core.network.koog.KoogEntityAiService
 import com.thingory.core.network.koog.KoogLlmGateway
 import com.thingory.core.network.koog.ThingoryIntakeAgent
 import com.thingory.core.network.koog.ThingoryOrganizerAgent
@@ -25,10 +28,13 @@ import com.thingory.feature.capture.CaptureViewModel
 import com.thingory.feature.detail.DetailViewModel
 import com.thingory.feature.settings.SettingsViewModel
 import com.thingory.feature.stats.StatsViewModel
+import com.thingory.feature.stock.StockViewModel
 import com.thingory.feature.subscription.SubscriptionViewModel
 import com.thingory.feature.wall.WallViewModel
+import com.thingory.feature.wishlist.WishlistViewModel
 import com.thingory.shared.repository.AppUpdateChecker
 import com.thingory.shared.repository.AppearanceRepository
+import com.thingory.shared.repository.EntityAiService
 import com.thingory.shared.repository.ItemEventRepository
 import com.thingory.shared.repository.ItemRepository
 import com.thingory.shared.repository.LlmConfigRepository
@@ -38,10 +44,12 @@ import com.thingory.shared.repository.LocalDataTransfer
 import com.thingory.shared.repository.LocalImageProcessor
 import com.thingory.shared.repository.LocalImageStorage
 import com.thingory.shared.repository.OrganizeSnapshotStore
+import com.thingory.shared.repository.StockRepository
 import com.thingory.shared.repository.SubscriptionRepository
 import com.thingory.shared.repository.TaxonomyRepository
 import com.thingory.shared.repository.WebSearchConfigRepository
 import com.thingory.shared.repository.WebSearchTester
+import com.thingory.shared.repository.WishRepository
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
@@ -62,7 +70,12 @@ import org.koin.dsl.module
 val databaseModule: Module = module {
     single {
         appDatabaseBuilder()
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5,
+            )
             .fallbackToDestructiveMigration(true)
             .build()
     }
@@ -70,10 +83,14 @@ val databaseModule: Module = module {
     single { get<AppDatabase>().itemEventDao() }
     single { get<AppDatabase>().categoryDao() }
     single { get<AppDatabase>().subscriptionDao() }
+    single { get<AppDatabase>().stockDao() }
+    single { get<AppDatabase>().wishDao() }
     single<ItemRepository> { RoomItemRepository(get()) }
     single<ItemEventRepository> { RoomEventRepository(get()) }
     single<TaxonomyRepository> { RoomTaxonomyRepository(categoryDao = get(), itemDao = get()) }
     single<SubscriptionRepository> { RoomSubscriptionRepository(get()) }
+    single<StockRepository> { RoomStockRepository(get()) }
+    single<WishRepository> { RoomWishRepository(get()) }
 }
 
 val preferencesModule: Module = module {
@@ -88,6 +105,8 @@ val preferencesModule: Module = module {
             itemEventDao = get(),
             categoryDao = get(),
             subscriptionDao = get(),
+            stockDao = get(),
+            wishDao = get(),
         )
     }
     single<LocalImageStorage> { createLocalImageStorage() }
@@ -116,6 +135,16 @@ val networkModule: Module = module {
     single { PageImageExtractor(get(), get()) }
     single { ThingoryIntakeAgent(get(), get(), get()) }
     single { ThingoryOrganizerAgent(get(), get()) }
+    single<EntityAiService> {
+        KoogEntityAiService(
+            httpClient = get(),
+            llmConfigRepository = get(),
+            webSearchConfigRepository = get(),
+            webSearchClient = get(),
+            pageImageExtractor = get(),
+            localImageStorage = get(),
+        )
+    }
     single<AppUpdateChecker> { GitHubReleaseUpdateChecker(get()) }
 }
 
@@ -158,7 +187,27 @@ val viewModelModule: Module = module {
             appUpdateChecker = get(),
         )
     }
-    factory { SubscriptionViewModel(subscriptionRepository = get()) }
+    factory {
+        SubscriptionViewModel(
+            subscriptionRepository = get(),
+            entityAiService = get(),
+            localImageStorage = get(),
+        )
+    }
+    factory {
+        StockViewModel(
+            stockRepository = get(),
+            entityAiService = get(),
+            localImageStorage = get(),
+        )
+    }
+    factory {
+        WishlistViewModel(
+            wishRepository = get(),
+            entityAiService = get(),
+            localImageStorage = get(),
+        )
+    }
     factory {
         StatsViewModel(
             itemRepository = get(),

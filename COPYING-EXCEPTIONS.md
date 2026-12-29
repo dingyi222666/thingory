@@ -21,7 +21,7 @@ API 契约是客户端与服务端之间的公共接口。对其施加 MIT 允�
 ## 第三方素材
 
 - 文档、README、设计稿：以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 意图发布（仓库内未另行标注时，默认按此理解）；
-- 各依赖库遵循其自身开源许可（详见 `server/package.json`、`client/` 下各构建脚本）。
+- 各依赖库遵循其自身开源许可（详见 `client/` 下各构建脚本）。
 
 ## 贡献者
 

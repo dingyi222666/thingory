@@ -20,13 +20,18 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":core:designsystem"))
+            implementation(project(":shared"))
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
+            implementation(libs.jetbrains.lifecycle.viewmodel.compose)
             // CMP 1.12 起 compose.* accessor 弃用，改直接坐标
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            // Material 图标（空态星标/FAB 加号）
+            // Material 图标（空态星标/FAB 加号/比价扩展图标）
             implementation(libs.compose.material.icons.core)
+            implementation(libs.compose.material.icons.extended)
         }
     }
 }

@@ -23,7 +23,8 @@ kotlin {
             // 集成收口（2026-09-05）：VM 构造参数为 shared.repository 契约接口；
             // Screen 内 koinViewModel()（koin-compose-viewmodel）+ JB lifecycle ViewModel/collectAsState
             implementation(project(":shared"))
-            // 订阅 tab 嵌入家当页（SubscriptionContent / SubscriptionEditDialog / SubscriptionViewModel）
+            // 囤货与订阅 tab 嵌入家当页
+            implementation(project(":feature:stock"))
             implementation(project(":feature:subscription"))
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)

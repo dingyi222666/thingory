@@ -18,11 +18,15 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":prism-ui"))
+            implementation(project(":shared"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            implementation(libs.coil.compose)
+            implementation(libs.compose.material.icons.extended)
+            api(libs.coil.compose)
+            implementation(libs.filekit.core)
+            implementation(libs.filekit.dialogs)
         }
     }
 }

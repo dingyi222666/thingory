@@ -52,20 +52,26 @@ enum class WallStatusFilter(val label: String) {
     SOLD("已出手"),
 }
 
-/** 家当多维复合筛选状态（状态 × 分类 × 品牌 × 型号）。 */
+/** 家当多维复合筛选状态（状态 × 分类 × 品牌 × 型号 × 渠道）。 */
 data class WallFilterState(
     val status: WallStatusFilter = WallStatusFilter.ALL,
     val categoryId: Int? = null,
     val brand: String? = null,
     val model: String? = null,
+    val channel: String? = null,
 ) {
     val activeAdvancedCount: Int
         get() = (if (status != WallStatusFilter.ALL) 1 else 0) +
             (if (brand != null) 1 else 0) +
-            (if (model != null) 1 else 0)
+            (if (model != null) 1 else 0) +
+            (if (channel != null) 1 else 0)
 
     val hasAnyFilter: Boolean
-        get() = status != WallStatusFilter.ALL || categoryId != null || brand != null || model != null
+        get() = status != WallStatusFilter.ALL ||
+            categoryId != null ||
+            brand != null ||
+            model != null ||
+            channel != null
 }
 
 /** 实时联动筛选面数据。 */
@@ -311,7 +317,12 @@ class WallViewModel(
         computeFacetsInternal(draft, snapshotState.value)
 
     fun updateFilter(newState: WallFilterState) {
-        filter.value = normalizeFilter(newState, snapshotState.value)
+        val snapshot = snapshotState.value
+        filter.value = if (snapshot.entries.isEmpty()) {
+            newState
+        } else {
+            normalizeFilter(newState, snapshot)
+        }
     }
 
     fun selectCategory(categoryId: Int?) {
@@ -326,6 +337,10 @@ class WallViewModel(
 
     fun clearModel() {
         filter.update { it.copy(model = null) }
+    }
+
+    fun clearChannel() {
+        filter.update { it.copy(channel = null) }
     }
 
     fun clearStatus() {
@@ -464,6 +479,10 @@ class WallViewModel(
             val itemModel = entry.item.model?.trim()
             if (itemModel == null || !itemModel.equals(state.model, ignoreCase = true)) return false
         }
+        if (state.channel != null) {
+            val itemChannel = entry.item.channel?.trim()
+            if (itemChannel == null || !itemChannel.equals(state.channel, ignoreCase = true)) return false
+        }
         return true
     }
 
@@ -495,15 +514,17 @@ class WallViewModel(
             }?.item?.brand?.trim()
         }
 
-        val effModel = if (effBrand == null) {
-            null
-        } else {
-            raw.model?.trim()?.takeIf { it.isNotEmpty() }?.let { targetModel ->
-                catEntries.firstOrNull {
-                    it.item.brand?.trim().equals(effBrand, ignoreCase = true) &&
-                        it.item.model?.trim().equals(targetModel, ignoreCase = true)
-                }?.item?.model?.trim()
-            }
+        val effModel = raw.model?.trim()?.takeIf { it.isNotEmpty() }?.let { targetModel ->
+            catEntries.firstOrNull {
+                (effBrand == null || it.item.brand?.trim().equals(effBrand, ignoreCase = true)) &&
+                    it.item.model?.trim().equals(targetModel, ignoreCase = true)
+            }?.item?.model?.trim()
+        }
+
+        val effChannel = raw.channel?.trim()?.takeIf { it.isNotEmpty() }?.let { targetChannel ->
+            catEntries.firstOrNull {
+                it.item.channel?.trim().equals(targetChannel, ignoreCase = true)
+            }?.item?.channel?.trim()
         }
 
         return WallFilterState(
@@ -511,6 +532,7 @@ class WallViewModel(
             categoryId = effCategoryId,
             brand = effBrand,
             model = effModel,
+            channel = effChannel,
         )
     }
 

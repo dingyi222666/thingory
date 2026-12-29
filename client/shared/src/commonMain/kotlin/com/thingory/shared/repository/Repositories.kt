@@ -4,7 +4,13 @@ import com.thingory.shared.domain.Category
 import com.thingory.shared.domain.Item
 import com.thingory.shared.domain.ItemEvent
 import com.thingory.shared.domain.Room
+import com.thingory.shared.domain.StockBatch
+import com.thingory.shared.domain.StockEntry
+import com.thingory.shared.domain.StockItem
 import com.thingory.shared.domain.Subscription
+import com.thingory.shared.domain.Wish
+import com.thingory.shared.domain.WishEntry
+import com.thingory.shared.domain.WishPriceQuote
 import com.thingory.shared.domain.Tag
 import kotlinx.coroutines.flow.Flow
 
@@ -77,4 +83,57 @@ interface SubscriptionRepository {
 
     /** 软删（墓碑）。[at] 为 epoch ms。 */
     suspend fun softDelete(uuid: String, at: Long)
+}
+
+interface StockRepository {
+
+    fun observeStockEntries(): Flow<List<StockEntry>>
+
+    suspend fun upsertItem(item: StockItem)
+
+    suspend fun upsertItemWithBatch(item: StockItem, initialBatch: StockBatch?)
+
+    suspend fun upsertBatch(batch: StockBatch)
+
+    suspend fun deleteBatch(batchUuid: String, at: Long)
+
+    suspend fun consumeFefo(stockItemUuid: String, amount: Double, at: Long)
+
+    suspend fun restock(
+        stockItemUuid: String,
+        amount: Double,
+        expiresAt: Long?,
+        unitPriceMinor: Long?,
+        location: String?,
+        note: String?,
+        at: Long,
+    )
+
+    suspend fun setTotalQuantity(stockItemUuid: String, targetQuantity: Double, at: Long)
+
+    suspend fun softDeleteItem(uuid: String, at: Long)
+}
+
+interface WishRepository {
+
+    fun observeWishEntries(): Flow<List<WishEntry>>
+
+    fun observeWishEntry(uuid: String): Flow<WishEntry?>
+
+    suspend fun getWish(uuid: String): Wish?
+
+    suspend fun upsertWish(wish: Wish)
+
+    suspend fun softDeleteWish(uuid: String, at: Long)
+
+    suspend fun addQuote(quote: WishPriceQuote)
+
+    suspend fun saveCompareResult(
+        wishUuid: String,
+        quotes: List<WishPriceQuote>,
+        summary: String?,
+        comparedAt: Long,
+    )
+
+    suspend fun deleteQuote(quoteUuid: String)
 }

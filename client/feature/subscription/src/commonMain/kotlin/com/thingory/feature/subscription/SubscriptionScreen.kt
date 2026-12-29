@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.prismui.components.PressLook
 import com.prismui.components.PressSurface
 import com.prismui.components.PrismCard
+import com.prismui.components.PrismChip
 import com.prismui.components.PrismDivider
 import com.prismui.components.PrismText
 import com.prismui.icons.Glyphs
@@ -30,6 +31,7 @@ import com.prismui.theme.AppShape
 import com.prismui.theme.PrismTheme
 import com.prismui.theme.SurfaceLevel
 import com.thingory.core.designsystem.EmptyState
+import com.thingory.core.designsystem.EntityThumbnail
 import com.thingory.core.designsystem.LoadingBlock
 import com.thingory.core.designsystem.formatCompactPrice
 import com.thingory.core.designsystem.formatDate
@@ -46,6 +48,7 @@ fun SubscriptionContent(
     bottomClearance: Dp = 24.dp,
     topClearance: Dp = 0.dp,
     onStatsClicked: (() -> Unit)? = null,
+    onAiScanClicked: (() -> Unit)? = null,
 ) {
     when {
         state.loading -> LoadingBlock(
@@ -75,6 +78,19 @@ fun SubscriptionContent(
                         state = state,
                         onStatsClicked = onStatsClicked,
                     )
+                    if (onAiScanClicked != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrismChip(
+                                label = "AI 识图导入账单/列表",
+                                selected = true,
+                                onClick = onAiScanClicked,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                 }
                 itemsIndexed(
@@ -258,6 +274,15 @@ private fun SubscriptionLedgerRow(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (!sub.iconImageUri.isNullOrBlank()) {
+                EntityThumbnail(
+                    imageUri = sub.iconImageUri,
+                    fallbackLabel = sub.name,
+                    size = 40.dp,
+                    cornerRadius = 11.dp,
+                )
+                Spacer(Modifier.width(12.dp))
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),

@@ -243,9 +243,10 @@ private fun LocalDataOverviewCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BackupStatTile(label = "物品", count = summary.itemCount, modifier = Modifier.weight(1f))
-                BackupStatTile(label = "事件", count = summary.eventCount, modifier = Modifier.weight(1f))
+                BackupStatTile(label = "囤货", count = summary.stockCount, modifier = Modifier.weight(1f))
                 BackupStatTile(label = "订阅", count = summary.subscriptionCount, modifier = Modifier.weight(1f))
-                BackupStatTile(label = "分类", count = summary.categoryCount, modifier = Modifier.weight(1f))
+                BackupStatTile(label = "心愿", count = summary.wishCount, modifier = Modifier.weight(1f))
+                BackupStatTile(label = "事件", count = summary.eventCount, modifier = Modifier.weight(1f))
             }
         }
     }

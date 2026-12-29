@@ -26,6 +26,7 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "next_charge_at") val nextChargeAt: Long?,
     /** 备注 */
     @ColumnInfo(name = "notes") val notes: String?,
+    @ColumnInfo(name = "icon_image_uri") val iconImageUri: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     /** LWW 依据（本地编辑时间） */
     @ColumnInfo(name = "updated_at") val updatedAt: Long,

@@ -145,9 +145,9 @@ private fun formatAppearanceSummary(appearance: ThingoryAppearanceState): String
 }
 
 private fun formatBackupSummary(summary: BackupSummary): String? {
-    val total = summary.itemCount + summary.subscriptionCount + summary.eventCount
+    val total = summary.itemCount + summary.stockCount + summary.subscriptionCount + summary.wishCount + summary.eventCount
     return if (total > 0) {
-        "${summary.itemCount} 件物品 · ${summary.subscriptionCount} 项订阅"
+        "${summary.itemCount} 件物品 · ${summary.stockCount} 种囤货 · ${summary.subscriptionCount} 项订阅 · ${summary.wishCount} 个心愿"
     } else {
         null
     }

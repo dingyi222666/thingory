@@ -18,6 +18,7 @@ data class Subscription(
     val cycleMonths: Int,
     /** 下次扣费日（epoch ms）；null = 未记录 */
     val nextChargeAt: Long?,
+    val iconImageUri: String? = null,
     val notes: String? = null,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,

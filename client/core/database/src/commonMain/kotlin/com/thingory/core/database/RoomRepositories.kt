@@ -6,17 +6,33 @@ import com.thingory.shared.domain.Item
 import com.thingory.shared.domain.ItemEvent
 import com.thingory.shared.domain.ItemEventType
 import com.thingory.shared.domain.Room
+import com.thingory.shared.domain.STOCK_QTY_EPS
+import com.thingory.shared.domain.StockBatch
+import com.thingory.shared.domain.StockEntry
+import com.thingory.shared.domain.StockItem
 import com.thingory.shared.domain.Subscription
 import com.thingory.shared.domain.Tag
+import com.thingory.shared.domain.Wish
+import com.thingory.shared.domain.WishEntry
+import com.thingory.shared.domain.WishPriceQuote
+import com.thingory.shared.domain.computeFefoDecrement
+import com.thingory.shared.domain.roundStockQuantity
+import com.thingory.shared.domain.sortBatchesFefo
+import com.thingory.shared.domain.stockDayStartMs
 import com.thingory.shared.repository.ItemEventRepository
 import com.thingory.shared.repository.ItemRepository
+import com.thingory.shared.repository.StockRepository
 import com.thingory.shared.repository.SubscriptionRepository
 import com.thingory.shared.repository.TaxonomyRepository
+import com.thingory.shared.repository.WishRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 /**
  * shared.repository 接口的本地 Room 实现（纯本地离线主存储）。
@@ -284,6 +300,7 @@ fun SubscriptionEntity.toDomain(): Subscription = Subscription(
     cycleMonths = cycleMonths,
     nextChargeAt = nextChargeAt,
     notes = notes,
+    iconImageUri = iconImageUri,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -296,7 +313,426 @@ private fun Subscription.toEntity(now: Long): SubscriptionEntity = SubscriptionE
     cycleMonths = cycleMonths,
     nextChargeAt = nextChargeAt,
     notes = notes,
+    iconImageUri = iconImageUri?.trim()?.takeIf { it.isNotEmpty() },
     createdAt = if (createdAt > 0) createdAt else now,
     updatedAt = now,
     deletedAt = null,
 )
+
+@OptIn(ExperimentalUuidApi::class)
+class RoomStockRepository(private val stockDao: StockDao) : StockRepository {
+
+    private val mutex = Mutex()
+
+    override fun observeStockEntries(): Flow<List<StockEntry>> =
+        combine(stockDao.observeItems(), stockDao.observeActiveBatches()) { items, batches ->
+            val byItem = batches.groupBy { it.stockItemUuid }
+            items.map { itemEntity ->
+                val itemBatches = byItem[itemEntity.uuid].orEmpty().map { it.toDomain() }
+                StockEntry(
+                    item = itemEntity.toDomain(),
+                    batches = sortBatchesFefo(itemBatches),
+                )
+            }
+        }
+
+    override suspend fun upsertItem(item: StockItem) {
+        val now = nowEpochMs()
+        stockDao.upsertItem(item.toEntity(now = now))
+    }
+
+    override suspend fun upsertItemWithBatch(item: StockItem, initialBatch: StockBatch?) = mutex.withLock {
+        val now = nowEpochMs()
+        stockDao.upsertItem(item.toEntity(now = now))
+        if (initialBatch != null) {
+            val cleanQty = roundStockQuantity(initialBatch.quantity)
+            if (cleanQty > STOCK_QTY_EPS) {
+                stockDao.upsertBatch(
+                    initialBatch.copy(
+                        stockItemUuid = item.uuid,
+                        quantity = cleanQty,
+                        expiresAt = initialBatch.expiresAt?.let { stockDayStartMs(it) },
+                    ).toEntity(now = now),
+                )
+            }
+        }
+    }
+
+    override suspend fun upsertBatch(batch: StockBatch) = mutex.withLock {
+        val now = nowEpochMs()
+        val cleanQty = roundStockQuantity(batch.quantity)
+        if (cleanQty <= STOCK_QTY_EPS) {
+            stockDao.softDeleteBatch(batch.uuid, now = now)
+        } else {
+            stockDao.upsertBatch(
+                batch.copy(
+                    quantity = cleanQty,
+                    expiresAt = batch.expiresAt?.let { stockDayStartMs(it) },
+                ).toEntity(now = now),
+            )
+        }
+        val price = batch.unitPriceMinor
+        if (price != null && price > 0L) {
+            stockDao.updateItemLastPrice(batch.stockItemUuid, priceMinor = price, now = now)
+        } else {
+            stockDao.touchItem(batch.stockItemUuid, now = now)
+        }
+    }
+
+    override suspend fun deleteBatch(batchUuid: String, at: Long) = mutex.withLock {
+        val existing = stockDao.batchByUuid(batchUuid)
+        stockDao.softDeleteBatch(batchUuid, now = at)
+        if (existing != null) {
+            stockDao.touchItem(existing.stockItemUuid, now = at)
+        }
+    }
+
+    override suspend fun consumeFefo(stockItemUuid: String, amount: Double, at: Long) = mutex.withLock {
+        val active = stockDao.activeBatchesByItem(stockItemUuid).map { it.toDomain() }
+        if (active.isEmpty()) return@withLock
+        val plan = computeFefoDecrement(active, amount)
+        if (plan.updatedBatches.isNotEmpty()) {
+            stockDao.upsertBatches(plan.updatedBatches.map { it.toEntity(now = at) })
+        }
+        for (depletedUuid in plan.depletedBatchUuids) {
+            stockDao.softDeleteBatch(depletedUuid, now = at)
+        }
+        if (plan.consumedAmount > STOCK_QTY_EPS || plan.depletedBatchUuids.isNotEmpty()) {
+            stockDao.touchItem(stockItemUuid, now = at)
+        }
+    }
+
+    override suspend fun restock(
+        stockItemUuid: String,
+        amount: Double,
+        expiresAt: Long?,
+        unitPriceMinor: Long?,
+        location: String?,
+        note: String?,
+        at: Long,
+    ) = mutex.withLock {
+        val cleanAmount = roundStockQuantity(amount)
+        if (cleanAmount <= STOCK_QTY_EPS) return@withLock
+
+        val item = stockDao.itemByUuid(stockItemUuid)
+        val normalizedExpiry = expiresAt?.let { stockDayStartMs(it) }
+        val normalizedLocation = location?.trim()?.takeIf { it.isNotEmpty() }
+            ?: item?.location?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedPrice = unitPriceMinor ?: item?.lastUnitPriceMinor
+
+        val active = stockDao.activeBatchesByItem(stockItemUuid)
+        val mergeTarget = active.firstOrNull { batch ->
+            batch.openedAt == null &&
+                batch.expiresAt?.let { stockDayStartMs(it) } == normalizedExpiry &&
+                batch.location?.trim()?.takeIf { it.isNotEmpty() } == normalizedLocation &&
+                batch.unitPriceMinor == resolvedPrice &&
+                (normalizedNote == null || batch.note?.trim()?.takeIf { it.isNotEmpty() } == normalizedNote)
+        }
+
+        if (mergeTarget != null) {
+            stockDao.upsertBatch(
+                mergeTarget.copy(
+                    quantity = roundStockQuantity(mergeTarget.quantity + cleanAmount),
+                    updatedAt = at,
+                ),
+            )
+        } else {
+            stockDao.upsertBatch(
+                StockBatchEntity(
+                    uuid = Uuid.random().toString(),
+                    stockItemUuid = stockItemUuid,
+                    quantity = cleanAmount,
+                    expiresAt = normalizedExpiry,
+                    openedAt = null,
+                    purchasedAt = at,
+                    unitPriceMinor = resolvedPrice,
+                    location = normalizedLocation,
+                    note = normalizedNote,
+                    createdAt = at,
+                    updatedAt = at,
+                    deletedAt = null,
+                ),
+            )
+        }
+
+        if (unitPriceMinor != null && unitPriceMinor > 0L) {
+            stockDao.updateItemLastPrice(stockItemUuid, priceMinor = unitPriceMinor, now = at)
+        } else {
+            stockDao.touchItem(stockItemUuid, now = at)
+        }
+    }
+
+    override suspend fun setTotalQuantity(stockItemUuid: String, targetQuantity: Double, at: Long) = mutex.withLock {
+        val cleanTarget = roundStockQuantity(targetQuantity)
+        val activeEntities = stockDao.activeBatchesByItem(stockItemUuid)
+        val active = sortBatchesFefo(activeEntities.map { it.toDomain() })
+        val currentTotal = roundStockQuantity(active.sumOf { it.quantity })
+
+        when {
+            cleanTarget < currentTotal - STOCK_QTY_EPS -> {
+                val plan = computeFefoDecrement(active, currentTotal - cleanTarget)
+                if (plan.updatedBatches.isNotEmpty()) {
+                    stockDao.upsertBatches(plan.updatedBatches.map { it.toEntity(now = at) })
+                }
+                for (depletedUuid in plan.depletedBatchUuids) {
+                    stockDao.softDeleteBatch(depletedUuid, now = at)
+                }
+                stockDao.touchItem(stockItemUuid, now = at)
+            }
+            cleanTarget > currentTotal + STOCK_QTY_EPS -> {
+                val delta = roundStockQuantity(cleanTarget - currentTotal)
+                val targetBatch = active.lastOrNull()
+                if (targetBatch != null) {
+                    stockDao.upsertBatch(
+                        targetBatch.copy(
+                            quantity = roundStockQuantity(targetBatch.quantity + delta),
+                        ).toEntity(now = at),
+                    )
+                } else {
+                    val item = stockDao.itemByUuid(stockItemUuid)
+                    stockDao.upsertBatch(
+                        StockBatchEntity(
+                            uuid = Uuid.random().toString(),
+                            stockItemUuid = stockItemUuid,
+                            quantity = delta,
+                            expiresAt = null,
+                            openedAt = null,
+                            purchasedAt = at,
+                            unitPriceMinor = item?.lastUnitPriceMinor,
+                            location = item?.location,
+                            note = null,
+                            createdAt = at,
+                            updatedAt = at,
+                            deletedAt = null,
+                        ),
+                    )
+                }
+                stockDao.touchItem(stockItemUuid, now = at)
+            }
+        }
+    }
+
+    override suspend fun softDeleteItem(uuid: String, at: Long) = mutex.withLock {
+        stockDao.softDeleteBatchesByItem(uuid, now = at)
+        stockDao.softDeleteItem(uuid, now = at)
+    }
+}
+
+fun StockItemEntity.toDomain(): StockItem = StockItem(
+    uuid = uuid,
+    name = name,
+    unit = unit,
+    categoryId = categoryId,
+    location = location,
+    alertDays = alertDays,
+    minQuantity = minQuantity,
+    lastUnitPriceMinor = lastUnitPriceMinor,
+    currency = currency,
+    notes = notes,
+    coverImageUri = coverImageUri,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+private fun StockItem.toEntity(now: Long): StockItemEntity = StockItemEntity(
+    uuid = uuid,
+    name = name,
+    unit = unit.trim().ifEmpty { "个" },
+    categoryId = categoryId,
+    location = location?.trim()?.takeIf { it.isNotEmpty() },
+    alertDays = alertDays.coerceAtLeast(0),
+    minQuantity = minQuantity?.let { roundStockQuantity(it) },
+    lastUnitPriceMinor = lastUnitPriceMinor?.takeIf { it >= 0L },
+    currency = currency.trim().ifEmpty { "CNY" },
+    notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+    coverImageUri = coverImageUri?.trim()?.takeIf { it.isNotEmpty() },
+    createdAt = if (createdAt > 0L) createdAt else now,
+    updatedAt = now,
+    deletedAt = null,
+)
+
+fun StockBatchEntity.toDomain(): StockBatch = StockBatch(
+    uuid = uuid,
+    stockItemUuid = stockItemUuid,
+    quantity = quantity,
+    expiresAt = expiresAt,
+    openedAt = openedAt,
+    purchasedAt = purchasedAt,
+    unitPriceMinor = unitPriceMinor,
+    location = location,
+    note = note,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+private fun StockBatch.toEntity(now: Long): StockBatchEntity = StockBatchEntity(
+    uuid = uuid,
+    stockItemUuid = stockItemUuid,
+    quantity = roundStockQuantity(quantity),
+    expiresAt = expiresAt,
+    openedAt = openedAt,
+    purchasedAt = purchasedAt,
+    unitPriceMinor = unitPriceMinor?.takeIf { it >= 0L },
+    location = location?.trim()?.takeIf { it.isNotEmpty() },
+    note = note?.trim()?.takeIf { it.isNotEmpty() },
+    createdAt = if (createdAt > 0L) createdAt else now,
+    updatedAt = now,
+    deletedAt = null,
+)
+
+class RoomWishRepository(private val wishDao: WishDao) : WishRepository {
+
+    private val mutex = Mutex()
+
+    override fun observeWishEntries(): Flow<List<WishEntry>> =
+        combine(wishDao.observeWishes(), wishDao.observeAllQuotes()) { wishes, quotes ->
+            val byWish = quotes.groupBy { it.wishUuid }
+            wishes.map { wishEntity ->
+                WishEntry(
+                    wish = wishEntity.toDomain(),
+                    quotes = byWish[wishEntity.uuid].orEmpty().map { it.toDomain() },
+                )
+            }
+        }
+
+    override fun observeWishEntry(uuid: String): Flow<WishEntry?> =
+        combine(wishDao.observeWish(uuid), wishDao.observeQuotesByWish(uuid)) { wishEntity, quotes ->
+            wishEntity?.let {
+                WishEntry(
+                    wish = it.toDomain(),
+                    quotes = quotes.map { q -> q.toDomain() },
+                )
+            }
+        }
+
+    override suspend fun getWish(uuid: String): Wish? = wishDao.wishByUuid(uuid)?.toDomain()
+
+    override suspend fun upsertWish(wish: Wish) = mutex.withLock {
+        val now = nowEpochMs()
+        wishDao.upsertWish(wish.toEntity(now = now))
+    }
+
+    override suspend fun softDeleteWish(uuid: String, at: Long) = mutex.withLock {
+        wishDao.softDeleteWish(uuid, now = at)
+    }
+
+    override suspend fun addQuote(quote: WishPriceQuote) = mutex.withLock {
+        val now = nowEpochMs()
+        val fetched = if (quote.fetchedAt > 0L) quote.fetchedAt else now
+        wishDao.upsertQuote(quote.copy(fetchedAt = fetched).toEntity())
+        recomputeWishBestLocked(quote.wishUuid, summaryOverride = null, comparedAt = fetched, now = now)
+    }
+
+    override suspend fun saveCompareResult(
+        wishUuid: String,
+        quotes: List<WishPriceQuote>,
+        summary: String?,
+        comparedAt: Long,
+    ) = mutex.withLock {
+        val now = nowEpochMs()
+        if (quotes.isNotEmpty()) {
+            wishDao.upsertQuotes(
+                quotes.map { q ->
+                    q.copy(
+                        wishUuid = wishUuid,
+                        fetchedAt = if (q.fetchedAt > 0L) q.fetchedAt else comparedAt,
+                    ).toEntity()
+                },
+            )
+        }
+        recomputeWishBestLocked(wishUuid, summaryOverride = summary, comparedAt = comparedAt, now = now)
+    }
+
+    override suspend fun deleteQuote(quoteUuid: String) = mutex.withLock {
+        val existing = wishDao.quoteByUuid(quoteUuid) ?: return@withLock
+        wishDao.deleteQuoteByUuid(quoteUuid)
+        recomputeWishBestLocked(existing.wishUuid, summaryOverride = null, comparedAt = null, now = nowEpochMs())
+    }
+
+    private suspend fun recomputeWishBestLocked(
+        wishUuid: String,
+        summaryOverride: String?,
+        comparedAt: Long?,
+        now: Long,
+    ) {
+        val existing = wishDao.wishByUuid(wishUuid) ?: return
+        val allQuotes = wishDao.quotesByWish(wishUuid).map { it.toDomain() }
+        val entry = WishEntry(existing.toDomain(), allQuotes)
+        val best = entry.currentLowestQuote
+        wishDao.upsertWish(
+            existing.copy(
+                lastComparedAt = comparedAt ?: existing.lastComparedAt,
+                bestPriceMinor = best?.priceMinor,
+                bestPlatform = best?.platform,
+                bestSummary = summaryOverride?.trim()?.takeIf { it.isNotEmpty() } ?: existing.bestSummary,
+                updatedAt = now,
+            ),
+        )
+    }
+}
+
+fun WishEntity.toDomain(): Wish = Wish(
+    uuid = uuid,
+    name = name,
+    brand = brand,
+    model = model,
+    targetPriceMinor = targetPriceMinor,
+    currency = currency,
+    coverImageUri = coverImageUri,
+    productUrl = productUrl,
+    notes = notes,
+    lastComparedAt = lastComparedAt,
+    bestPriceMinor = bestPriceMinor,
+    bestPlatform = bestPlatform,
+    bestSummary = bestSummary,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+)
+
+private fun Wish.toEntity(now: Long): WishEntity = WishEntity(
+    uuid = uuid,
+    name = name.trim(),
+    brand = brand?.trim()?.takeIf { it.isNotEmpty() },
+    model = model?.trim()?.takeIf { it.isNotEmpty() },
+    targetPriceMinor = targetPriceMinor?.takeIf { it >= 0L },
+    currency = currency.trim().ifEmpty { "CNY" },
+    coverImageUri = coverImageUri?.trim()?.takeIf { it.isNotEmpty() },
+    productUrl = productUrl?.trim()?.takeIf { it.isNotEmpty() },
+    notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+    lastComparedAt = lastComparedAt,
+    bestPriceMinor = bestPriceMinor,
+    bestPlatform = bestPlatform?.trim()?.takeIf { it.isNotEmpty() },
+    bestSummary = bestSummary?.trim()?.takeIf { it.isNotEmpty() },
+    createdAt = if (createdAt > 0L) createdAt else now,
+    updatedAt = now,
+    deletedAt = deletedAt,
+)
+
+fun WishPriceQuoteEntity.toDomain(): WishPriceQuote = WishPriceQuote(
+    uuid = uuid,
+    wishUuid = wishUuid,
+    platform = platform,
+    title = title,
+    priceMinor = priceMinor,
+    currency = currency,
+    promoNote = promoNote,
+    sourceUrl = sourceUrl,
+    sourceKind = sourceKind,
+    fetchedAt = fetchedAt,
+)
+
+private fun WishPriceQuote.toEntity(): WishPriceQuoteEntity = WishPriceQuoteEntity(
+    uuid = uuid,
+    wishUuid = wishUuid,
+    platform = platform.trim().ifEmpty { "其他" },
+    title = title.trim(),
+    priceMinor = priceMinor.coerceAtLeast(0L),
+    currency = currency.trim().ifEmpty { "CNY" },
+    promoNote = promoNote?.trim()?.takeIf { it.isNotEmpty() },
+    sourceUrl = sourceUrl?.trim()?.takeIf { it.isNotEmpty() },
+    sourceKind = sourceKind.trim().ifEmpty { "manual" },
+    fetchedAt = fetchedAt,
+)
+

@@ -53,6 +53,7 @@ kotlin {
             implementation(project(":feature:capture"))
             implementation(project(":feature:detail"))
             implementation(project(":feature:wishlist"))
+            implementation(project(":feature:stock"))
             implementation(project(":feature:subscription"))
             implementation(project(":feature:settings"))
             implementation(project(":feature:stats"))

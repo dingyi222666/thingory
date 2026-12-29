@@ -111,6 +111,14 @@ import kotlin.math.abs
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.mp.KoinPlatform
 
+sealed interface DetailTagFilter {
+    data class Category(val categoryId: Int, val label: String) : DetailTagFilter
+    data class Brand(val brand: String) : DetailTagFilter
+    data class Model(val brand: String?, val model: String) : DetailTagFilter
+    data class Channel(val channel: String) : DetailTagFilter
+    data object Sold : DetailTagFilter
+}
+
 private data class EventSheetState(
     val existingEvent: ItemEvent? = null,
     val initialType: ItemEventType = ItemEventType.ACCESSORY,
@@ -122,6 +130,7 @@ fun DetailScreen(
     id: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onTagClick: (DetailTagFilter) -> Unit = {},
     viewModel: DetailViewModel = koinViewModel(),
 ) {
     LaunchedEffect(id) { viewModel.load(id) }
@@ -324,6 +333,9 @@ fun DetailScreen(
                                     label = categoryName,
                                     glyph = semanticCategoryGlyph(categoryName),
                                     glyphTint = catColor,
+                                    onClick = {
+                                        onTagClick(DetailTagFilter.Category(currentCategoryId, categoryName))
+                                    },
                                 )
                             }
                             if (brandText != null) {
@@ -333,13 +345,22 @@ fun DetailScreen(
                                         alpha = if (colorScheme.isDark) 0.45f else 0.55f,
                                     ),
                                     contentColor = colorScheme.onPrimaryContainer,
+                                    onClick = { onTagClick(DetailTagFilter.Brand(brandText)) },
                                 )
                             }
                             if (modelText != null) {
-                                MetaCapsule(label = modelText)
+                                MetaCapsule(
+                                    label = modelText,
+                                    onClick = {
+                                        onTagClick(DetailTagFilter.Model(brand = brandText, model = modelText))
+                                    },
+                                )
                             }
-                            current.channel?.takeIf { it.isNotBlank() }?.let { channel ->
-                                MetaCapsule(label = channel)
+                            current.channel?.trim()?.takeIf { it.isNotEmpty() }?.let { channel ->
+                                MetaCapsule(
+                                    label = channel,
+                                    onClick = { onTagClick(DetailTagFilter.Channel(channel)) },
+                                )
                             }
                             val purchaseAt = current.purchaseAt
                             if (purchaseAt != null) {
@@ -353,6 +374,7 @@ fun DetailScreen(
                                     label = ledger.soldAt?.let { "${formatDate(it)} 已出手" } ?: "已出手",
                                     containerColor = colorScheme.successContainer,
                                     contentColor = colorScheme.onSuccessContainer,
+                                    onClick = { onTagClick(DetailTagFilter.Sold) },
                                 )
                             }
                             if (currentCoverUrl == null) {

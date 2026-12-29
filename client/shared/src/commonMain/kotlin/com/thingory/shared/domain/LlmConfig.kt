@@ -153,6 +153,8 @@ data class AppearanceConfig(
 data class BackupSummary(
     val itemCount: Int = 0,
     val eventCount: Int = 0,
+    val stockCount: Int = 0,
     val subscriptionCount: Int = 0,
+    val wishCount: Int = 0,
     val categoryCount: Int = 0,
 )

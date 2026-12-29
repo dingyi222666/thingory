@@ -91,9 +91,21 @@ import com.thingory.core.designsystem.ItemCard
 import com.thingory.core.designsystem.ItemLedgerListRow
 import com.thingory.core.designsystem.LoadingBlock
 import com.thingory.core.designsystem.LocalDockBottomPadding
+import com.thingory.core.designsystem.ThingoryTopBar
 import com.thingory.core.designsystem.categoryColor
 import com.thingory.core.designsystem.formatCompactPrice
 import com.thingory.core.designsystem.formatDailyCost
+import com.thingory.feature.stock.StockAiScanSheet
+import com.thingory.feature.stock.StockBatchEditSheet
+import com.thingory.feature.stock.StockContent
+import com.thingory.feature.stock.StockDetailSheet
+import com.thingory.feature.stock.StockFilter
+import com.thingory.feature.stock.StockFormSheet
+import com.thingory.feature.stock.StockQuickQuantityDialog
+import com.thingory.feature.stock.StockRestockSheet
+import com.thingory.feature.stock.StockUiState
+import com.thingory.feature.stock.StockViewModel
+import com.thingory.feature.subscription.SubscriptionAiScanSheet
 import com.thingory.feature.subscription.SubscriptionContent
 import com.thingory.feature.subscription.SubscriptionFormSheet
 import com.thingory.feature.subscription.SubscriptionUiState
@@ -101,6 +113,9 @@ import com.thingory.feature.subscription.SubscriptionViewModel
 import com.thingory.shared.domain.AgentTaskKind
 import com.thingory.shared.domain.AgentTaskPhase
 import com.thingory.shared.domain.AgentTaskState
+import com.thingory.shared.domain.StockBatch
+import com.thingory.shared.domain.StockEntry
+import com.thingory.shared.domain.StockItem
 import com.thingory.shared.domain.Subscription
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.mp.KoinPlatform
@@ -115,39 +130,61 @@ fun WallScreen(
     onRequestOrganize: () -> Unit = {},
     externalSubTabRequest: Int? = null,
     onExternalSubTabConsumed: () -> Unit = {},
+    initialFilter: WallFilterState? = null,
+    titleOverride: String? = null,
+    onBack: (() -> Unit)? = null,
     viewModel: WallViewModel = koinViewModel(),
+    stockViewModel: StockViewModel = koinViewModel(),
     subscriptionViewModel: SubscriptionViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     val intakeTasks by viewModel.intakeTasks.collectAsState()
+    val stockState by stockViewModel.uiState.collectAsState()
     val subState by subscriptionViewModel.uiState.collectAsState()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var initialFilterApplied by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddSubscription by remember { mutableStateOf(false) }
     var editingSubscription by remember { mutableStateOf<Subscription?>(null) }
+    var showSubscriptionAiScan by remember { mutableStateOf(false) }
+
+    var showAddStock by remember { mutableStateOf(false) }
+    var showStockAiScan by remember { mutableStateOf(false) }
+    var editingStockItem by remember { mutableStateOf<StockItem?>(null) }
+    var detailStockUuid by remember { mutableStateOf<String?>(null) }
+    var restockingStockItem by remember { mutableStateOf<StockItem?>(null) }
+    var editingStockBatch by remember { mutableStateOf<Pair<StockItem, StockBatch>?>(null) }
+    var quickQtyStockUuid by remember { mutableStateOf<String?>(null) }
 
     val imageLoader = remember { KoinPlatform.getKoin().getOrNull<ImageLoader>() }
-    val dockBottomPadding = LocalDockBottomPadding.current
+    val dockBottomPadding = if (onBack != null) 0.dp else LocalDockBottomPadding.current
 
     val allVisibleSelected = state.items.isNotEmpty() &&
         state.items.all { it.item.uuid in state.selectedIds }
 
+    LaunchedEffect(initialFilter) {
+        if (initialFilter != null && !initialFilterApplied) {
+            selectedTab = 0
+            viewModel.updateFilter(initialFilter)
+            initialFilterApplied = true
+        }
+    }
+
     LaunchedEffect(externalSubTabRequest) {
         val targetTab = externalSubTabRequest ?: return@LaunchedEffect
-        val clampedTab = targetTab.coerceIn(0, 1)
+        val clampedTab = targetTab.coerceIn(0, 2)
         selectedTab = clampedTab
-        if (clampedTab != 0) {
-            if (state.selectionMode) {
-                showDeleteConfirm = false
-                viewModel.exitSelection()
-            }
-            if (searchActive) {
-                viewModel.onQueryChange("")
-                searchActive = false
-            }
+        if (clampedTab != 0 && state.selectionMode) {
+            showDeleteConfirm = false
+            viewModel.exitSelection()
+        }
+        if (searchActive) {
+            viewModel.onQueryChange("")
+            stockViewModel.onQueryChange("")
+            searchActive = false
         }
         onExternalSubTabConsumed()
     }
@@ -191,39 +228,73 @@ fun WallScreen(
                         onToggleSelectAll = viewModel::toggleSelectAll,
                     )
                     1 -> PrismSearchTopBar(
-                        query = state.query,
-                        onQueryChange = viewModel::onQueryChange,
-                        placeholder = "搜索名称、品牌或型号",
+                        query = if (selectedTab == 1) stockState.query else state.query,
+                        onQueryChange = { q ->
+                            if (selectedTab == 1) {
+                                stockViewModel.onQueryChange(q)
+                            } else {
+                                viewModel.onQueryChange(q)
+                            }
+                        },
+                        placeholder = if (selectedTab == 1) "搜索名称、位置或备注" else "搜索名称、品牌或型号",
                         onClose = {
-                            viewModel.onQueryChange("")
-                            viewModel.exitSelection()
+                            if (selectedTab == 1) {
+                                stockViewModel.onQueryChange("")
+                            } else {
+                                viewModel.onQueryChange("")
+                                viewModel.exitSelection()
+                            }
                             searchActive = false
                         },
                     )
-                    else -> WallCompactTopBar(
-                        selectedTab = selectedTab,
-                        viewMode = state.viewMode,
-                        intakeTasks = intakeTasks,
-                        onSelectTab = { tab ->
-                            selectedTab = tab
-                            if (tab != 0) {
-                                if (state.selectionMode) {
+                    else -> if (onBack != null) {
+                        ThingoryTopBar(
+                            title = titleOverride?.takeIf { it.isNotBlank() } ?: "物品",
+                            onBack = onBack,
+                            actions = {
+                                PrismTonalButtonGroup {
+                                    PrismIconButton(
+                                        glyph = Glyphs.Search,
+                                        onClick = { searchActive = true },
+                                        contentDescription = "搜索",
+                                        size = 40.dp,
+                                        glyphSize = 20.dp,
+                                    )
+                                    PrismIconButton(
+                                        glyph = if (state.viewMode == WallViewMode.GRID) Glyphs.Sort else Glyphs.Grid,
+                                        onClick = viewModel::toggleViewMode,
+                                        contentDescription = if (state.viewMode == WallViewMode.GRID) "切换为列表视图" else "切换为网格视图",
+                                        size = 40.dp,
+                                        glyphSize = 20.dp,
+                                    )
+                                }
+                            },
+                        )
+                    } else {
+                        WallCompactTopBar(
+                            selectedTab = selectedTab,
+                            viewMode = state.viewMode,
+                            intakeTasks = intakeTasks,
+                            onSelectTab = { tab ->
+                                selectedTab = tab
+                                if (tab != 0 && state.selectionMode) {
                                     showDeleteConfirm = false
                                     viewModel.exitSelection()
                                 }
                                 if (searchActive) {
                                     viewModel.onQueryChange("")
+                                    stockViewModel.onQueryChange("")
                                     searchActive = false
                                 }
-                            }
-                        },
-                        onIntakeStatusClick = viewModel::openIntakeActivity,
-                        onSearchClick = {
-                            if (selectedTab != 0) selectedTab = 0
-                            searchActive = true
-                        },
-                        onToggleViewMode = viewModel::toggleViewMode,
-                    )
+                            },
+                            onIntakeStatusClick = viewModel::openIntakeActivity,
+                            onSearchClick = {
+                                if (selectedTab == 2) selectedTab = 0
+                                searchActive = true
+                            },
+                            onToggleViewMode = viewModel::toggleViewMode,
+                        )
+                    }
                 }
             }
         },
@@ -249,14 +320,23 @@ fun WallScreen(
                     )
                 } else {
                     PrismFilledButton(
-                        text = if (selectedTab == 0) "记一件" else "加订阅",
+                        text = when (selectedTab) {
+                            0 -> "记一件"
+                            1 -> "加囤货"
+                            else -> "加订阅"
+                        },
                         glyph = Glyphs.Add,
                         onClick = {
-                            if (selectedTab == 0) {
-                                onCaptureClicked()
-                            } else {
-                                editingSubscription = null
-                                showAddSubscription = true
+                            when (selectedTab) {
+                                0 -> onCaptureClicked()
+                                1 -> {
+                                    editingStockItem = null
+                                    showAddStock = true
+                                }
+                                else -> {
+                                    editingSubscription = null
+                                    showAddSubscription = true
+                                }
                             }
                         },
                         height = 46.dp,
@@ -287,10 +367,30 @@ fun WallScreen(
                         onSelectCategory = viewModel::selectCategory,
                         onClearBrand = viewModel::clearBrand,
                         onClearModel = viewModel::clearModel,
+                        onClearChannel = viewModel::clearChannel,
                         onClearStatus = viewModel::clearStatus,
                         onResetFilters = viewModel::resetFilters,
                         onFilterClick = { showFilterSheet = true },
                         onSortClick = { showSortSheet = true },
+                        bottomClearance = dockBottomPadding + 78.dp,
+                        topClearance = scaffoldPadding.calculateTopPadding(),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    1 -> StockTab(
+                        stockState = stockState,
+                        onAddStock = {
+                            editingStockItem = null
+                            showAddStock = true
+                        },
+                        onAiScanClicked = { showStockAiScan = true },
+                        onEntryClicked = { detailStockUuid = it.item.uuid },
+                        onIncrement = { stockViewModel.increment(it) },
+                        onDecrement = { stockViewModel.decrement(it) },
+                        onQuantityClicked = { quickQtyStockUuid = it.item.uuid },
+                        onRestockClicked = { restockingStockItem = it.item },
+                        onFilterSelect = stockViewModel::onFilterSelect,
+                        onToggleFilter = stockViewModel::toggleFilter,
+                        onResetFilter = stockViewModel::resetFilter,
                         bottomClearance = dockBottomPadding + 78.dp,
                         topClearance = scaffoldPadding.calculateTopPadding(),
                         modifier = Modifier.fillMaxSize(),
@@ -301,6 +401,7 @@ fun WallScreen(
                             editingSubscription = null
                             showAddSubscription = true
                         },
+                        onAiScanClicked = { showSubscriptionAiScan = true },
                         onEditSubscription = { editingSubscription = it },
                         onStatsClicked = onStatsClicked,
                         bottomClearance = dockBottomPadding + 78.dp,
@@ -362,6 +463,15 @@ fun WallScreen(
                 showAddSubscription = false
                 editingSubscription = null
             },
+            onSaveLocalImage = subscriptionViewModel::saveLocalImage,
+            onSearchWebImages = subscriptionViewModel::searchCoverCandidates,
+            onDownloadWebImage = subscriptionViewModel::downloadCoverToLocal,
+            onRecognizeImage = subscriptionViewModel::recognizeFromImage,
+            onBatchImportDrafts = { drafts ->
+                subscriptionViewModel.importRecognizedDrafts(drafts)
+                showAddSubscription = false
+                editingSubscription = null
+            },
             onMarkRenewed = { sub ->
                 subscriptionViewModel.save(SubscriptionViewModel.advanceCycle(sub))
                 showAddSubscription = false
@@ -376,6 +486,158 @@ fun WallScreen(
                 showAddSubscription = false
                 editingSubscription = null
             },
+        )
+    }
+
+    if (showSubscriptionAiScan) {
+        SubscriptionAiScanSheet(
+            onRecognizeImage = subscriptionViewModel::recognizeFromImage,
+            onImportDrafts = { drafts ->
+                subscriptionViewModel.importRecognizedDrafts(drafts)
+                showSubscriptionAiScan = false
+            },
+            onDismissRequest = { showSubscriptionAiScan = false },
+        )
+    }
+
+    val activeDetailEntry = detailStockUuid?.let { id ->
+        stockState.allEntries.firstOrNull { it.item.uuid == id }
+    }
+    if (activeDetailEntry != null) {
+        StockDetailSheet(
+            entry = activeDetailEntry,
+            onEditItem = {
+                detailStockUuid = null
+                editingStockItem = activeDetailEntry.item
+            },
+            onRestock = {
+                detailStockUuid = null
+                restockingStockItem = activeDetailEntry.item
+            },
+            onAdjustBatch = { batch, delta ->
+                stockViewModel.adjustBatchQuantity(batch, delta)
+            },
+            onToggleBatchOpened = { batch ->
+                stockViewModel.toggleBatchOpened(batch)
+            },
+            onEditBatch = { batch ->
+                detailStockUuid = null
+                editingStockBatch = activeDetailEntry.item to batch
+            },
+            onDeleteBatch = { batchUuid ->
+                stockViewModel.deleteBatch(batchUuid)
+            },
+            onDeleteItem = { itemUuid ->
+                detailStockUuid = null
+                stockViewModel.deleteItem(itemUuid)
+            },
+            onDismissRequest = { detailStockUuid = null },
+        )
+    }
+
+    if (showAddStock || editingStockItem != null) {
+        StockFormSheet(
+            initial = editingStockItem,
+            recentLocations = stockState.recentLocations,
+            onSaveNew = { item, batch ->
+                stockViewModel.saveNewItem(item, batch)
+                showAddStock = false
+                editingStockItem = null
+            },
+            onSaveEdit = { item ->
+                stockViewModel.saveItem(item)
+                showAddStock = false
+                editingStockItem = null
+            },
+            onSaveLocalImage = stockViewModel::saveLocalImage,
+            onSearchWebImages = stockViewModel::searchCoverCandidates,
+            onDownloadWebImage = stockViewModel::downloadCoverToLocal,
+            onRecognizeImage = stockViewModel::recognizeFromImage,
+            onBatchImportDrafts = { drafts ->
+                stockViewModel.importRecognizedDrafts(drafts)
+                showAddStock = false
+                editingStockItem = null
+            },
+            onDelete = editingStockItem?.let {
+                { uuid ->
+                    stockViewModel.deleteItem(uuid)
+                    showAddStock = false
+                    editingStockItem = null
+                }
+            },
+            onDismissRequest = {
+                showAddStock = false
+                editingStockItem = null
+            },
+        )
+    }
+
+    if (showStockAiScan) {
+        StockAiScanSheet(
+            onRecognizeImage = stockViewModel::recognizeFromImage,
+            onSaveLocalImage = stockViewModel::saveLocalImage,
+            onImportDrafts = { drafts, sharedCoverUri ->
+                stockViewModel.importRecognizedDrafts(drafts, sharedCoverUri)
+                showStockAiScan = false
+            },
+            onDismissRequest = { showStockAiScan = false },
+        )
+    }
+
+    val restockItem = restockingStockItem
+    if (restockItem != null) {
+        StockRestockSheet(
+            item = restockItem,
+            recentLocations = stockState.recentLocations,
+            onConfirm = { amount, expiresAt, unitPriceMinor, location, note ->
+                stockViewModel.restock(
+                    stockItemUuid = restockItem.uuid,
+                    amount = amount,
+                    expiresAt = expiresAt,
+                    unitPriceMinor = unitPriceMinor,
+                    location = location,
+                    note = note,
+                )
+                restockingStockItem = null
+            },
+            onDismissRequest = { restockingStockItem = null },
+        )
+    }
+
+    val batchTarget = editingStockBatch
+    if (batchTarget != null) {
+        StockBatchEditSheet(
+            item = batchTarget.first,
+            batch = batchTarget.second,
+            recentLocations = stockState.recentLocations,
+            onSave = { updated ->
+                stockViewModel.saveBatch(updated)
+                editingStockBatch = null
+                detailStockUuid = batchTarget.first.uuid
+            },
+            onDelete = { batchUuid ->
+                stockViewModel.deleteBatch(batchUuid)
+                editingStockBatch = null
+                detailStockUuid = batchTarget.first.uuid
+            },
+            onDismissRequest = {
+                editingStockBatch = null
+                detailStockUuid = batchTarget.first.uuid
+            },
+        )
+    }
+
+    val quickQtyEntry = quickQtyStockUuid?.let { id ->
+        stockState.allEntries.firstOrNull { it.item.uuid == id }
+    }
+    if (quickQtyEntry != null) {
+        StockQuickQuantityDialog(
+            entry = quickQtyEntry,
+            onConfirm = { targetQty ->
+                stockViewModel.setQuantity(quickQtyEntry.item.uuid, targetQty)
+                quickQtyStockUuid = null
+            },
+            onDismissRequest = { quickQtyStockUuid = null },
         )
     }
 }
@@ -452,12 +714,18 @@ private fun WallCompactTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         PrismSegmentedControl(
-            options = listOf(0, 1),
+            options = listOf(0, 1, 2),
             selected = selectedTab,
             onSelect = onSelectTab,
-            label = { if (it == 0) "物品" else "订阅" },
+            label = {
+                when (it) {
+                    0 -> "物品"
+                    1 -> "囤货"
+                    else -> "订阅"
+                }
+            },
             height = 36.dp,
-            modifier = Modifier.width(148.dp),
+            modifier = Modifier.width(204.dp),
         )
 
         Row(
@@ -678,6 +946,7 @@ private fun ItemsTab(
     onSelectCategory: (Int?) -> Unit,
     onClearBrand: () -> Unit,
     onClearModel: () -> Unit,
+    onClearChannel: () -> Unit,
     onClearStatus: () -> Unit,
     onResetFilters: () -> Unit,
     onFilterClick: () -> Unit,
@@ -719,6 +988,7 @@ private fun ItemsTab(
                     onSelectCategory = onSelectCategory,
                     onClearBrand = onClearBrand,
                     onClearModel = onClearModel,
+                    onClearChannel = onClearChannel,
                     onClearStatus = onClearStatus,
                     onFilterClick = onFilterClick,
                     onSortClick = onSortClick,
@@ -787,6 +1057,7 @@ private fun ItemsTab(
                     onSelectCategory = onSelectCategory,
                     onClearBrand = onClearBrand,
                     onClearModel = onClearModel,
+                    onClearChannel = onClearChannel,
                     onClearStatus = onClearStatus,
                     onFilterClick = onFilterClick,
                     onSortClick = onSortClick,
@@ -861,6 +1132,7 @@ private fun WallHeaderSection(
     onSelectCategory: (Int?) -> Unit,
     onClearBrand: () -> Unit,
     onClearModel: () -> Unit,
+    onClearChannel: () -> Unit,
     onClearStatus: () -> Unit,
     onFilterClick: () -> Unit,
     onSortClick: () -> Unit,
@@ -880,6 +1152,7 @@ private fun WallHeaderSection(
             onSelectCategory = onSelectCategory,
             onClearBrand = onClearBrand,
             onClearModel = onClearModel,
+            onClearChannel = onClearChannel,
             onClearStatus = onClearStatus,
             onFilterClick = onFilterClick,
             onSortClick = onSortClick,
@@ -1009,6 +1282,7 @@ private fun WallFilterSortBar(
     onSelectCategory: (Int?) -> Unit,
     onClearBrand: () -> Unit,
     onClearModel: () -> Unit,
+    onClearChannel: () -> Unit,
     onClearStatus: () -> Unit,
     onFilterClick: () -> Unit,
     onSortClick: () -> Unit,
@@ -1050,6 +1324,16 @@ private fun WallFilterSortBar(
                         selected = true,
                         onClick = onClearModel,
                         onDismiss = onClearModel,
+                    )
+                }
+            }
+            state.filter.channel?.let { activeChannel ->
+                item(key = "active_channel") {
+                    PrismChip(
+                        label = activeChannel,
+                        selected = true,
+                        onClick = onClearChannel,
+                        onDismiss = onClearChannel,
                     )
                 }
             }
@@ -1231,9 +1515,47 @@ private fun WallSortSheet(
 }
 
 @Composable
+private fun StockTab(
+    stockState: StockUiState,
+    onAddStock: () -> Unit,
+    onAiScanClicked: () -> Unit,
+    onEntryClicked: (StockEntry) -> Unit,
+    onIncrement: (StockEntry) -> Unit,
+    onDecrement: (StockEntry) -> Unit,
+    onQuantityClicked: (StockEntry) -> Unit,
+    onRestockClicked: (StockEntry) -> Unit,
+    onFilterSelect: (StockFilter) -> Unit,
+    onToggleFilter: (StockFilter) -> Unit,
+    onResetFilter: () -> Unit,
+    bottomClearance: Dp,
+    topClearance: Dp = 0.dp,
+    modifier: Modifier = Modifier,
+) {
+    StockContent(
+        state = stockState,
+        onAddClicked = onAddStock,
+        onEntryClicked = onEntryClicked,
+        onIncrement = onIncrement,
+        onDecrement = onDecrement,
+        onQuantityClicked = onQuantityClicked,
+        onRestockClicked = onRestockClicked,
+        onFilterSelect = onFilterSelect,
+        onToggleFilter = onToggleFilter,
+        onResetFilter = onResetFilter,
+        onAiScanClicked = onAiScanClicked,
+        bottomClearance = bottomClearance,
+        topClearance = topClearance,
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+    )
+}
+
+@Composable
 private fun SubscriptionTab(
     subState: SubscriptionUiState,
     onAddSubscription: () -> Unit,
+    onAiScanClicked: () -> Unit,
     onEditSubscription: (Subscription) -> Unit,
     onStatsClicked: () -> Unit,
     bottomClearance: Dp,
@@ -1245,6 +1567,7 @@ private fun SubscriptionTab(
         onAddClicked = onAddSubscription,
         onItemClicked = onEditSubscription,
         onStatsClicked = onStatsClicked,
+        onAiScanClicked = onAiScanClicked,
         bottomClearance = bottomClearance,
         topClearance = topClearance,
         modifier = modifier
