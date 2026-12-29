@@ -316,7 +316,7 @@ class KoogEntityAiService(
         val query = buildWishSearchQuery(wish).ifEmpty { wish.name.trim() }
         require(query.isNotEmpty()) { "心愿商品名称为空，无法比价" }
 
-        onProgress("正在检索「$query」各平台近期好价与报价…")
+        onProgress("搜索全网报价…")
         val initialPages = coroutineScope {
             val smzdmDeferred = async {
                 webSearchClient.search(
@@ -450,8 +450,8 @@ class KoogEntityAiService(
                             m.parts.any { it is MessagePart.Tool.Result }
                         }
                         onProgress(
-                            if (hasTools) "正在综合多平台查价结果生成比价报告…"
-                            else "AI 正在分析搜索结果并判断是否深挖好价详情…",
+                            if (hasTools) "生成比价结果…"
+                            else "分析报价…",
                         )
                     }
                 }
@@ -462,7 +462,7 @@ class KoogEntityAiService(
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {
-                onProgress("正在切换为直连摘要模式整理比价结果…")
+                onProgress("整理报价…")
                 val response = runtime.executor.execute(
                     prompt = prompt("wish-price-compare-fallback", params = effectiveParams) {
                         system(systemPrompt)
@@ -668,7 +668,7 @@ class KoogEntityAiService(
         override suspend fun execute(args: FetchPageArgs): String {
             val url = args.url.trim()
             if (url.isEmpty()) return "URL 为空"
-            onProgress("正在读取网页报价详情…")
+            onProgress("读取报价…")
             return pageImageExtractor.extractPageSummary(url, maxChars = 2_800).fold(
                 onSuccess = { it },
                 onFailure = { "读取页面失败：${it.message}" },

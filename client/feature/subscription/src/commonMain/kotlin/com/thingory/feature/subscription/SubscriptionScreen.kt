@@ -59,7 +59,6 @@ fun SubscriptionContent(
         state.subscriptions.isEmpty() -> EmptyState(
             glyph = Glyphs.Calendar,
             title = "还没有订阅",
-            description = "会员、云存储等周期扣费，记清月均与年化支出",
             ctaLabel = "添加订阅",
             onCta = onAddClicked,
             modifier = modifier.padding(top = topClearance),
@@ -85,7 +84,7 @@ fun SubscriptionContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             PrismChip(
-                                label = "AI 识图导入账单/列表",
+                                label = "AI 识图",
                                 selected = true,
                                 onClick = onAiScanClicked,
                             )

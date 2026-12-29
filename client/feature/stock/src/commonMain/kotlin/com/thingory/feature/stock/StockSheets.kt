@@ -176,7 +176,7 @@ fun StockFormSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PrismTonalButton(
-                text = if (aiBusy) "AI 正在识别包装/小票…" else "AI 识图自动填表（支持包装/小票）",
+                text = if (aiBusy) "识别中…" else "AI 识图",
                 glyph = Glyphs.Sparkles,
                 enabled = !aiBusy,
                 onClick = {
@@ -206,7 +206,7 @@ fun StockFormSheet(
                                     }
                                 }
                             },
-                            onFailure = { err -> aiError = err.message ?: "AI 识别失败" },
+                            onFailure = { err -> aiError = err.message ?: "识别失败" },
                         )
                         aiBusy = false
                     }
@@ -225,7 +225,7 @@ fun StockFormSheet(
             }
 
             EntityCoverPickerSection(
-                label = "囤货图片",
+                label = "封面",
                 imageUri = coverImageUri,
                 defaultSearchQuery = name.trim(),
                 onSaveLocalImage = onSaveLocalImage,
@@ -238,7 +238,7 @@ fun StockFormSheet(
                 value = name,
                 onValueChange = { name = it },
                 label = "名称",
-                placeholder = "例如：鲜牛奶、抽纸、维生素D",
+                placeholder = "如：鲜牛奶",
                 singleLine = true,
             )
 
@@ -251,7 +251,7 @@ fun StockFormSheet(
                     PrismTextField(
                         value = quantityText,
                         onValueChange = { quantityText = it },
-                        label = "初始数量",
+                        label = "数量",
                         placeholder = "1",
                         errorText = if (quantityText.isNotBlank() && parsedQty == null) "格式无效" else null,
                         singleLine = true,
@@ -303,8 +303,8 @@ fun StockFormSheet(
                 PrismTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = "存放位置",
-                    placeholder = "例如：冷藏、常温、厨房（可选）",
+                    label = "位置",
+                    placeholder = "可选",
                     singleLine = true,
                 )
                 Row(
@@ -333,7 +333,7 @@ fun StockFormSheet(
                 PrismTextField(
                     value = unitPriceText,
                     onValueChange = { unitPriceText = it },
-                    label = "单价（元，可选）",
+                    label = "单价",
                     placeholder = "0.00",
                     errorText = if (priceInvalid) "格式无效" else null,
                     singleLine = true,
@@ -343,8 +343,8 @@ fun StockFormSheet(
                 PrismTextField(
                     value = minQtyText,
                     onValueChange = { minQtyText = it },
-                    label = "补货线（可选）",
-                    placeholder = "如 1",
+                    label = "补货线",
+                    placeholder = "可选",
                     errorText = if (minQtyInvalid) "格式无效" else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -354,7 +354,7 @@ fun StockFormSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrismText(
-                    text = "临期提醒（提前天数）",
+                    text = "临期提醒",
                     style = typography.footnoteEmphasized,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp),
@@ -379,14 +379,14 @@ fun StockFormSheet(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "备注",
-                placeholder = "品牌、口味、开封后说明等（可选）",
+                placeholder = "可选",
                 singleLine = false,
                 minLines = 2,
             )
 
             if (!isCreating && onDelete != null) {
                 PrismTonalButton(
-                    text = "删除此囤货",
+                    text = "删除",
                     glyph = Glyphs.Trash,
                     onClick = { showDeleteConfirm = true },
                     size = TonalButtonSize.Bar,
@@ -543,7 +543,7 @@ fun StockDetailSheet(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         PrismText(
-                            text = "当前总库存",
+                            text = "库存",
                             style = typography.caption1,
                             color = colorScheme.onSurfaceVariant,
                         )
@@ -572,13 +572,13 @@ fun StockDetailSheet(
                 ) {
                     val meta = listOfNotNull(
                         entry.item.location?.trim()?.takeIf { it.isNotEmpty() },
-                        "提前 ${entry.item.alertDays}天提醒",
-                        entry.item.minQuantity?.let { "补货线 ≤${formatStockQuantity(it)}${entry.item.unit}" },
+                        "提前${entry.item.alertDays}天",
+                        entry.item.minQuantity?.let { "≤${formatStockQuantity(it)}${entry.item.unit}补货" },
                     ).joinToString(" · ")
                     PrismText(
                         text = entry.totalValueMinor?.let {
-                            "估值 ${formatCompactPrice(it, entry.item.currency)}"
-                        } ?: "未记单价",
+                            formatCompactPrice(it, entry.item.currency)
+                        } ?: "—",
                         style = typography.subheadlineEmphasized,
                         color = colorScheme.onSurface,
                     )
@@ -597,14 +597,14 @@ fun StockDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PrismFilledButton(
-                    text = "补货入库",
+                    text = "补货",
                     glyph = Glyphs.Add,
                     onClick = onRestock,
                     height = 44.dp,
                     modifier = Modifier.weight(1f),
                 )
                 PrismOutlinedButton(
-                    text = "编辑信息",
+                    text = "编辑",
                     glyph = Glyphs.Edit,
                     onClick = onEditItem,
                     height = 44.dp,
@@ -627,25 +627,18 @@ fun StockDetailSheet(
                         .fillMaxWidth()
                         .clip(AppShape.Lg)
                         .background(SurfaceLevel.Block.colorOf(colorScheme), AppShape.Lg)
-                        .padding(vertical = 22.dp, horizontal = 16.dp),
+                        .padding(vertical = 18.dp, horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PrismText(
-                        text = "当前已用完",
+                        text = "已用完",
                         style = typography.subheadlineEmphasized,
-                        color = colorScheme.onSurface,
-                    )
-                    PrismText(
-                        text = "点上方「补货入库」添加新批次与保质期",
-                        style = typography.caption1,
                         color = colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 PrismSection(
-                    title = "库存批次（${batches.size}）",
-                    footer = "列表点「-」默认从最早到期批次优先扣减。",
+                    title = "批次 (${batches.size})",
                 ) {
                     batches.forEachIndexed { index, batch ->
                         StockBatchRow(
@@ -666,7 +659,7 @@ fun StockDetailSheet(
             }
 
             PrismTonalButton(
-                text = "删除此囤货",
+                text = "删除",
                 glyph = Glyphs.Trash,
                 onClick = { showDeleteItemConfirm = true },
                 size = TonalButtonSize.Bar,
@@ -785,7 +778,7 @@ private fun StockBatchRow(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             PrismChip(
-                label = if (batch.openedAt != null) "已开封" else "标记已开封",
+                label = if (batch.openedAt != null) "已开封" else "未开封",
                 selected = batch.openedAt != null,
                 onClick = onToggleOpened,
             )
@@ -857,10 +850,10 @@ fun StockRestockSheet(
             PrismTextField(
                 value = amountText,
                 onValueChange = { amountText = it },
-                label = "补货数量（${item.unit}）",
+                label = "数量（${item.unit}）",
                 placeholder = "1",
                 errorText = if (amountText.isNotBlank() && (parsedAmount == null || parsedAmount <= STOCK_QTY_EPS)) {
-                    "请输入大于 0 的数量"
+                    "需大于 0"
                 } else {
                     null
                 },
@@ -891,7 +884,7 @@ fun StockRestockSheet(
             PrismTextField(
                 value = priceText,
                 onValueChange = { priceText = it },
-                label = "单价（元，可选）",
+                label = "单价",
                 placeholder = "0.00",
                 errorText = if (priceInvalid) "格式无效" else null,
                 singleLine = true,
@@ -902,7 +895,7 @@ fun StockRestockSheet(
                 PrismTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = "存放位置",
+                    label = "位置",
                     placeholder = "可选",
                     singleLine = true,
                 )
@@ -925,8 +918,8 @@ fun StockRestockSheet(
             PrismTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = "批次备注",
-                placeholder = "如 渠道/促销/口味（可选）",
+                label = "备注",
+                placeholder = "可选",
                 singleLine = true,
             )
 
@@ -948,7 +941,7 @@ fun StockRestockSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 PrismText(
-                    text = "确认入库",
+                    text = "确认补货",
                     style = typography.subheadlineEmphasized,
                 )
             }
@@ -999,9 +992,9 @@ fun StockBatchEditSheet(
             PrismTextField(
                 value = qtyText,
                 onValueChange = { qtyText = it },
-                label = "批次数量（${item.unit}）",
+                label = "数量（${item.unit}）",
                 placeholder = "0",
-                errorText = if (qtyText.isNotBlank() && parsedQty == null) "请输入有效数字" else null,
+                errorText = if (qtyText.isNotBlank() && parsedQty == null) "格式无效" else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
@@ -1031,7 +1024,7 @@ fun StockBatchEditSheet(
             PrismTextField(
                 value = priceText,
                 onValueChange = { priceText = it },
-                label = "单价（元，可选）",
+                label = "单价",
                 placeholder = "0.00",
                 errorText = if (priceInvalid) "格式无效" else null,
                 singleLine = true,
@@ -1042,7 +1035,7 @@ fun StockBatchEditSheet(
                 PrismTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = "存放位置",
+                    label = "位置",
                     placeholder = "可选",
                     singleLine = true,
                 )
@@ -1065,13 +1058,13 @@ fun StockBatchEditSheet(
             PrismTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = "批次备注",
+                label = "备注",
                 placeholder = "可选",
                 singleLine = true,
             )
 
             PrismTonalButton(
-                text = "删除此批次",
+                text = "删除",
                 glyph = Glyphs.Trash,
                 onClick = { onDelete(batch.uuid) },
                 size = TonalButtonSize.Bar,
@@ -1104,7 +1097,7 @@ fun StockBatchEditSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 PrismText(
-                    text = "保存批次",
+                    text = "保存",
                     style = typography.subheadlineEmphasized,
                 )
             }
@@ -1172,14 +1165,14 @@ internal fun ExpiryDatePickerSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PrismText(
-                text = "保质期 / 到期日",
+                text = "保质期",
                 style = typography.footnoteEmphasized,
                 color = colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp),
             )
             if (selectedDateText != null) {
                 PrismText(
-                    text = "到期：$selectedDateText",
+                    text = selectedDateText,
                     style = typography.caption1Emphasized,
                     color = colorScheme.primary,
                 )
@@ -1190,7 +1183,7 @@ internal fun ExpiryDatePickerSection(
             options = listOf(0, 1),
             selected = mode,
             onSelect = { mode = it },
-            label = { if (it == 0) "到期日" else "生产日 + 保质期" },
+            label = { if (it == 0) "到期日" else "按生产日" },
             height = 36.dp,
         )
 
@@ -1396,7 +1389,7 @@ internal fun ExpiryDatePickerSection(
                         onSelect(addStockDays(productionDateMs, days))
                     }
                 },
-                placeholder = "或直接输入保质期天数（如 45）",
+                placeholder = "自定义天数",
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -1423,7 +1416,7 @@ fun StockAiScanSheet(
 
     PrismModalSheet(
         onDismissRequest = onDismissRequest,
-        title = "AI 识图入囤货",
+        title = "AI 识图",
     ) {
         Column(
             modifier = Modifier
@@ -1431,14 +1424,8 @@ fun StockAiScanSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrismText(
-                text = "选择商品包装、保质期照片或超市小票/买菜订单截图，AI 自动识别名称、数量、单价与到期日（同名囤货自动合并补货）。",
-                style = typography.footnote,
-                color = colorScheme.onSurfaceVariant,
-            )
-
             PrismTonalButton(
-                text = if (busy) "正在识别中…" else if (drafts.isEmpty()) "从相册选图识别" else "重新选图识别",
+                text = if (busy) "识别中…" else if (drafts.isEmpty()) "选择图片" else "重新选图",
                 glyph = Glyphs.Sparkles,
                 enabled = !busy,
                 onClick = {
@@ -1475,7 +1462,7 @@ fun StockAiScanSheet(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    PrismText("正在调用视觉模型解析…", style = typography.footnote, color = colorScheme.onSurfaceVariant)
+                    PrismText("识别中…", style = typography.footnote, color = colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -1507,7 +1494,7 @@ fun StockAiScanSheet(
                     enabled = chosenCount > 0 && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    PrismText("导入已选 ($chosenCount 项)", style = typography.subheadlineEmphasized)
+                    PrismText("导入 ($chosenCount)", style = typography.subheadlineEmphasized)
                 }
             }
         }
@@ -1527,7 +1514,7 @@ private fun StockAiBatchImportSheet(
 
     PrismModalSheet(
         onDismissRequest = onDismissRequest,
-        title = "识别到 ${drafts.size} 项囤货",
+        title = "识别结果 (${drafts.size})",
     ) {
         Column(
             modifier = Modifier
@@ -1552,7 +1539,7 @@ private fun StockAiBatchImportSheet(
                 enabled = chosenCount > 0,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                PrismText("批量导入 ($chosenCount 项)", style = typography.subheadlineEmphasized)
+                PrismText("导入 ($chosenCount)", style = typography.subheadlineEmphasized)
             }
         }
     }

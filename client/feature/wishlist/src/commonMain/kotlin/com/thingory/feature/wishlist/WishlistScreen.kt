@@ -84,7 +84,6 @@ fun WishlistScreen(
             state.entries.isEmpty() -> EmptyState(
                 glyph = Glyphs.Heart,
                 title = "还没有心愿",
-                description = "支持 AI 识图/口令建档，全网比价与目标价追踪",
                 ctaLabel = "加心愿",
                 onCta = { showAddSheet = true },
                 modifier = Modifier
@@ -215,16 +214,16 @@ private fun WishRow(
     ).joinToString(" ")
     val bestMinor = entry.effectiveBestPriceMinor
     val bestPlatform = entry.effectiveBestPlatform
-    val subtitle = when {
-        isComparing -> "AI 正在联网比价…"
+    val subtitle: String? = when {
+        isComparing -> "比价中…"
         bestMinor != null && !bestPlatform.isNullOrBlank() ->
             listOfNotNull(brandModel.ifEmpty { null }, "$bestPlatform ${formatCompactPrice(bestMinor, wish.currency)}")
                 .joinToString(" · ")
         bestMinor != null ->
             listOfNotNull(brandModel.ifEmpty { null }, "最低 ${formatCompactPrice(bestMinor, wish.currency)}")
                 .joinToString(" · ")
-        brandModel.isNotEmpty() -> "$brandModel · 点开比价"
-        else -> "点开 AI 比价 / 记报价"
+        brandModel.isNotEmpty() -> brandModel
+        else -> null
     }
 
     PrismCard(
@@ -287,13 +286,15 @@ private fun WishRow(
                         }
                     }
                 }
-                PrismText(
-                    text = subtitle,
-                    style = typography.caption1,
-                    color = if (isComparing) colorScheme.primary else colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    PrismText(
+                        text = subtitle,
+                        style = typography.caption1,
+                        color = if (isComparing) colorScheme.primary else colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Column(
@@ -314,16 +315,19 @@ private fun WishRow(
                 val secondaryHint = when {
                     bestMinor != null && wish.targetPriceMinor != null && wish.targetPriceMinor!! > 0L ->
                         "目标 ${formatCompactPrice(wish.targetPriceMinor!!, wish.currency)}"
-                    bestMinor != null -> "当前最低"
+                    bestMinor != null -> "最低"
                     wish.targetPriceMinor != null && wish.targetPriceMinor!! > 0L -> "目标价"
-                    else -> "${entry.quotes.size} 条报价"
+                    entry.quotes.isNotEmpty() -> "${entry.quotes.size} 条报价"
+                    else -> null
                 }
-                PrismText(
-                    text = secondaryHint,
-                    style = typography.caption2,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                if (secondaryHint != null) {
+                    PrismText(
+                        text = secondaryHint,
+                        style = typography.caption2,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

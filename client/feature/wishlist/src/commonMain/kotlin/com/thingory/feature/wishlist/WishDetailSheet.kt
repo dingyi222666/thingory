@@ -149,16 +149,16 @@ fun WishDetailSheet(
                             PrismText("目标价", style = typography.caption2, color = colorScheme.onSurfaceVariant)
                             PrismText(
                                 text = wish.targetPriceMinor?.takeIf { it > 0L }
-                                    ?.let { formatCompactPrice(it, wish.currency) } ?: "未设定",
+                                    ?.let { formatCompactPrice(it, wish.currency) } ?: "—",
                                 style = typography.subheadlineEmphasized,
                                 color = colorScheme.onSurface,
                             )
                         }
                         Column {
-                            PrismText("当前最低", style = typography.caption2, color = colorScheme.onSurfaceVariant)
+                            PrismText("最低价", style = typography.caption2, color = colorScheme.onSurfaceVariant)
                             PrismText(
                                 text = entry.effectiveBestPriceMinor
-                                    ?.let { formatCompactPrice(it, wish.currency) } ?: "暂无报价",
+                                    ?.let { formatCompactPrice(it, wish.currency) } ?: "—",
                                 style = typography.subheadlineEmphasized,
                                 color = if (entry.isTargetReached) {
                                     colorScheme.statusFills.success
@@ -192,10 +192,9 @@ fun WishDetailSheet(
                 )
             }
 
-            // 第一层：AI 联网比价
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrismTonalButton(
-                    text = if (isComparing) (compareStatus ?: "AI 正在全网比价…") else "AI 联网比价（值得买 / 京东 / 淘宝 / 拼多多）",
+                    text = if (isComparing) (compareStatus ?: "比价中…") else "AI 联网比价",
                     glyph = Glyphs.Sparkles,
                     enabled = !isComparing && !screenshotBusy,
                     onClick = onStartAiCompare,
@@ -213,7 +212,7 @@ fun WishDetailSheet(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                         PrismText(
-                            text = compareStatus ?: "正在搜索多平台近期好价…",
+                            text = compareStatus ?: "比价中…",
                             style = typography.caption1,
                             color = colorScheme.onSurfaceVariant,
                         )
@@ -243,7 +242,7 @@ fun WishDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             PrismText(
-                                text = "AI 比价结论",
+                                text = "AI 比价",
                                 style = typography.caption1Emphasized,
                                 color = colorScheme.primary,
                             )
@@ -264,13 +263,12 @@ fun WishDetailSheet(
                 }
             }
 
-            // 第二层：截图 AI 记价 + 手动记报价
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PrismOutlinedButton(
-                    text = if (screenshotBusy) "识图中…" else "截图 AI 记价",
+                    text = if (screenshotBusy) "识别中…" else "截图记价",
                     enabled = !screenshotBusy && !isComparing,
                     onClick = {
                         scope.launch {
@@ -280,10 +278,10 @@ fun WishDetailSheet(
                             screenshotBusy = true
                             onCaptureScreenshotQuote(bytes).fold(
                                 onSuccess = { draft ->
-                                    screenshotFeedback = "已记录：${draft.platform} ${formatCompactPrice(draft.priceMinor, draft.currency)}"
+                                    screenshotFeedback = "已记 ${draft.platform} ${formatCompactPrice(draft.priceMinor, draft.currency)}"
                                 },
                                 onFailure = { err ->
-                                    screenshotError = err.message ?: "截图报价识别失败"
+                                    screenshotError = err.message ?: "识别失败"
                                 },
                             )
                             screenshotBusy = false
@@ -293,7 +291,7 @@ fun WishDetailSheet(
                     modifier = Modifier.weight(1f),
                 )
                 PrismOutlinedButton(
-                    text = if (showManualQuoteForm) "收起手动记价" else "手动记报价",
+                    text = if (showManualQuoteForm) "收起" else "手动记价",
                     onClick = { showManualQuoteForm = !showManualQuoteForm },
                     height = 40.dp,
                     modifier = Modifier.weight(1f),
@@ -336,8 +334,8 @@ fun WishDetailSheet(
                         PrismTextField(
                             value = manualPriceText,
                             onValueChange = { manualPriceText = it },
-                            label = "实付/到手价",
-                            placeholder = "如 1599",
+                            label = "价格",
+                            placeholder = "0.00",
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
@@ -347,16 +345,16 @@ fun WishDetailSheet(
                         PrismTextField(
                             value = manualShop,
                             onValueChange = { manualShop = it },
-                            label = "标题/店铺（选填）",
-                            placeholder = "自营/旗舰店",
+                            label = "店铺",
+                            placeholder = "可选",
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         PrismTextField(
                             value = manualNote,
                             onValueChange = { manualNote = it },
-                            label = "优惠说明（选填）",
-                            placeholder = "国补/百亿补贴",
+                            label = "优惠",
+                            placeholder = "可选",
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -380,15 +378,14 @@ fun WishDetailSheet(
                         enabled = parsedManual != null && parsedManual > 0L,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        PrismText("保存该条报价", style = typography.subheadlineEmphasized)
+                        PrismText("保存", style = typography.subheadlineEmphasized)
                     }
                 }
             }
 
-            // 第三层：一键外部平台比价直达
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrismText(
-                    text = "一键外部平台比价",
+                    text = "平台搜索",
                     style = typography.caption1Emphasized,
                     color = colorScheme.onSurfaceVariant,
                 )
@@ -412,16 +409,15 @@ fun WishDetailSheet(
                 }
             }
 
-            // 报价列表（按价格升序，标出历史最低）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrismText(
-                    text = "比价记录 (${entry.quotes.size})",
+                    text = "报价 (${entry.quotes.size})",
                     style = typography.caption1Emphasized,
                     color = colorScheme.onSurfaceVariant,
                 )
                 if (entry.quotes.isEmpty()) {
                     PrismText(
-                        text = "暂无报价。点上方「AI 联网比价」、传一张结算页截图，或手动记一笔吧。",
+                        text = "暂无报价",
                         style = typography.footnote,
                         color = colorScheme.onSurfaceVariant,
                     )
@@ -454,9 +450,8 @@ fun WishDetailSheet(
                 }
             }
 
-            // 底部主操作区
             PrismTonalButton(
-                text = "已拔草 · 转入家当",
+                text = "转入家当",
                 glyph = Glyphs.CheckCircle,
                 onClick = {
                     onConvertToItem()
@@ -474,7 +469,7 @@ fun WishDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PrismOutlinedButton(
-                    text = "编辑心愿",
+                    text = "编辑",
                     onClick = onEditWish,
                     height = 44.dp,
                     modifier = Modifier.weight(1f),
@@ -516,8 +511,8 @@ private fun WishQuoteRow(
     val typography = PrismTheme.typography
 
     val sourceLabel = when (quote.sourceKind) {
-        "ai_search" -> "AI 联网"
-        "screenshot" -> "截图识别"
+        "ai_search" -> "AI"
+        "screenshot" -> "截图"
         else -> "手动"
     }
     val metaLine = listOfNotNull(
@@ -557,7 +552,7 @@ private fun WishQuoteRow(
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     ) {
                         PrismText(
-                            text = "历史最低",
+                            text = "最低",
                             style = typography.caption2,
                             color = colorScheme.statusFills.success,
                         )
@@ -606,11 +601,11 @@ internal fun buildTargetDeltaBadge(entry: WishEntry): String? {
         delta <= 0L -> {
             val saved = -delta
             if (saved > 0L) {
-                "已达目标价 · 低于目标 ${formatCompactPrice(saved, entry.wish.currency)}"
+                "低于目标 ${formatCompactPrice(saved, entry.wish.currency)}"
             } else {
-                "已达目标价"
+                "已达标"
             }
         }
-        else -> "距目标还差 ${formatCompactPrice(delta, entry.wish.currency)}"
+        else -> "高于目标 ${formatCompactPrice(delta, entry.wish.currency)}"
     }
 }

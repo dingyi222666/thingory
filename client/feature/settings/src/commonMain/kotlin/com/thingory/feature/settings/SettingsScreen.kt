@@ -145,12 +145,13 @@ private fun formatAppearanceSummary(appearance: ThingoryAppearanceState): String
 }
 
 private fun formatBackupSummary(summary: BackupSummary): String? {
-    val total = summary.itemCount + summary.stockCount + summary.subscriptionCount + summary.wishCount + summary.eventCount
-    return if (total > 0) {
-        "${summary.itemCount} 件物品 · ${summary.stockCount} 种囤货 · ${summary.subscriptionCount} 项订阅 · ${summary.wishCount} 个心愿"
-    } else {
-        null
+    val parts = buildList {
+        if (summary.itemCount > 0) add("${summary.itemCount} 物品")
+        if (summary.stockCount > 0) add("${summary.stockCount} 囤货")
+        if (summary.subscriptionCount > 0) add("${summary.subscriptionCount} 订阅")
+        if (summary.wishCount > 0) add("${summary.wishCount} 心愿")
     }
+    return parts.joinToString(" · ").ifEmpty { null }
 }
 
 internal fun colorStyleLabel(style: ColorStyle): String = when (style) {

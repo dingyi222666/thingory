@@ -92,7 +92,6 @@ fun StockContent(
         state.allEntries.isEmpty() -> EmptyState(
             glyph = Glyphs.Cube,
             title = "还没有囤货",
-            description = "记录食材、日用品数量与保质期，临期优先消耗",
             ctaLabel = "添加囤货",
             onCta = onAddClicked,
             modifier = modifier.padding(top = topClearance),
@@ -501,13 +500,7 @@ private fun StockLedgerRow(
     val hasOpened = activeBatches.any { it.openedAt != null }
 
     val expiryText = entry.earliestExpiryAt?.let { expiry ->
-        when {
-            daysLeft == null -> null
-            daysLeft < 0 -> "过期 ${-daysLeft}天 (${formatDate(expiry)})"
-            daysLeft == 0 -> "今天到期"
-            daysLeft <= entry.item.alertDays -> "剩 ${daysLeft}天 (${formatDate(expiry)})"
-            else -> "至 ${formatDate(expiry)}"
-        }
+        if (daysLeft != null) formatDate(expiry) else null
     }
 
     val batchCountText = if (activeBatches.size > 1) "${activeBatches.size}批" else null
@@ -518,10 +511,10 @@ private fun StockLedgerRow(
         listOfNotNull(
             primaryLocation,
             entry.item.lastUnitPriceMinor?.let {
-                "上次 ${formatCompactPrice(it, entry.item.currency)}/${entry.item.unit}"
+                "${formatCompactPrice(it, entry.item.currency)}/${entry.item.unit}"
             },
             entry.item.notes?.trim()?.takeIf { it.isNotEmpty() },
-        ).joinToString(" · ").ifEmpty { "点击补货入库" }
+        ).joinToString(" · ")
     } else {
         listOfNotNull(
             expiryText,
@@ -529,7 +522,7 @@ private fun StockLedgerRow(
             batchCountText,
             openedText,
             valueText,
-        ).joinToString(" · ").ifEmpty { "未设保质期" }
+        ).joinToString(" · ")
     }
 
     PressSurface(
@@ -589,17 +582,19 @@ private fun StockLedgerRow(
                     }
                 }
 
-                PrismText(
-                    text = subtitle,
-                    style = typography.caption1,
-                    color = when (status) {
-                        StockExpiryStatus.EXPIRED -> colorScheme.destructive.copy(alpha = 0.88f)
-                        StockExpiryStatus.EXPIRING_SOON -> colorScheme.warning
-                        else -> colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle.isNotEmpty()) {
+                    PrismText(
+                        text = subtitle,
+                        style = typography.caption1,
+                        color = when (status) {
+                            StockExpiryStatus.EXPIRED -> colorScheme.destructive.copy(alpha = 0.88f)
+                            StockExpiryStatus.EXPIRING_SOON -> colorScheme.warning
+                            else -> colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             Spacer(Modifier.width(10.dp))
@@ -783,7 +778,7 @@ fun StockQuickQuantityDialog(
     fun submit() {
         val parsed = parseStockQuantity(input)
         if (parsed == null) {
-            errorText = "请输入有效数量（支持小数，例如 1.5）"
+            errorText = "数量格式无效"
             return
         }
         onConfirm(parsed)
@@ -814,7 +809,7 @@ fun StockQuickQuantityDialog(
                     input = it
                     errorText = null
                 },
-                placeholder = "输入数量，如 2 或 1.5",
+                placeholder = "输入数量",
                 errorText = errorText,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(

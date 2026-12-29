@@ -133,7 +133,7 @@ fun SubscriptionFormSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PrismTonalButton(
-                text = if (aiBusy) "AI 正在识别账单/订阅…" else "AI 识图自动填表（账单/订阅列表）",
+                text = if (aiBusy) "识别中…" else "AI 识图",
                 glyph = Glyphs.Sparkles,
                 enabled = !aiBusy,
                 onClick = {
@@ -155,7 +155,7 @@ fun SubscriptionFormSheet(
                                     if (!first.notes.isNullOrBlank()) notes = first.notes!!
                                 }
                             },
-                            onFailure = { err -> aiError = err.message ?: "AI 识别失败" },
+                            onFailure = { err -> aiError = err.message ?: "识别失败" },
                         )
                         aiBusy = false
                     }
@@ -170,7 +170,7 @@ fun SubscriptionFormSheet(
             }
 
             EntityCoverPickerSection(
-                label = "服务图标 / 封面",
+                label = "图标",
                 imageUri = iconImageUri,
                 defaultSearchQuery = name.trim().takeIf { it.isNotEmpty() }?.let { "$it logo icon" }.orEmpty(),
                 onSaveLocalImage = onSaveLocalImage,
@@ -183,7 +183,7 @@ fun SubscriptionFormSheet(
                 value = name,
                 onValueChange = { name = it },
                 label = "名称",
-                placeholder = "例如：iCloud+ 200GB",
+                placeholder = "如：iCloud+",
                 singleLine = true,
             )
 
@@ -195,7 +195,7 @@ fun SubscriptionFormSheet(
                 PrismTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
-                    label = "每期费用（元）",
+                    label = "费用",
                     placeholder = "0.00",
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -245,7 +245,7 @@ fun SubscriptionFormSheet(
                 value = notes,
                 onValueChange = { notes = it },
                 label = "备注",
-                placeholder = "可选说明",
+                placeholder = "可选",
                 singleLine = false,
                 minLines = 2,
             )
@@ -343,7 +343,7 @@ fun SubscriptionAiScanSheet(
 
     PrismModalSheet(
         onDismissRequest = onDismissRequest,
-        title = "AI 识图导入订阅",
+        title = "AI 识图",
     ) {
         Column(
             modifier = Modifier
@@ -351,14 +351,8 @@ fun SubscriptionAiScanSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PrismText(
-                text = "支持单条扣费账单、Apple/支付宝/微信订阅列表截图，自动提取服务名、周期、费用与下次扣费日。",
-                style = typography.footnote,
-                color = colorScheme.onSurfaceVariant,
-            )
-
             PrismTonalButton(
-                text = if (busy) "正在识别中…" else if (drafts.isEmpty()) "从相册选图识别" else "重新选图识别",
+                text = if (busy) "识别中…" else if (drafts.isEmpty()) "选择图片" else "重新选图",
                 glyph = Glyphs.Sparkles,
                 enabled = !busy,
                 onClick = {
@@ -390,7 +384,7 @@ fun SubscriptionAiScanSheet(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    PrismText("正在解析订阅信息…", style = typography.footnote, color = colorScheme.onSurfaceVariant)
+                    PrismText("识别中…", style = typography.footnote, color = colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -419,7 +413,7 @@ fun SubscriptionAiScanSheet(
                     enabled = chosenCount > 0 && !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    PrismText("导入已选 ($chosenCount 项)", style = typography.subheadlineEmphasized)
+                    PrismText("导入 ($chosenCount)", style = typography.subheadlineEmphasized)
                 }
             }
         }
@@ -439,7 +433,7 @@ private fun SubscriptionAiBatchImportSheet(
 
     PrismModalSheet(
         onDismissRequest = onDismissRequest,
-        title = "识别到 ${drafts.size} 项订阅",
+        title = "识别结果 (${drafts.size})",
     ) {
         Column(
             modifier = Modifier
@@ -464,7 +458,7 @@ private fun SubscriptionAiBatchImportSheet(
                 enabled = chosenCount > 0,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                PrismText("批量导入 ($chosenCount 项)", style = typography.subheadlineEmphasized)
+                PrismText("导入 ($chosenCount)", style = typography.subheadlineEmphasized)
             }
         }
     }

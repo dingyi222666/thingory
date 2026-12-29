@@ -121,7 +121,7 @@ class WishlistViewModel(
         if (comparePatch.value.comparingWishUuid != null) return
         comparePatch.value = CompareUiPatch(
             comparingWishUuid = wish.uuid,
-            status = "正在准备联网比价…",
+            status = "准备比价…",
             error = null,
         )
         viewModelScope.launch {

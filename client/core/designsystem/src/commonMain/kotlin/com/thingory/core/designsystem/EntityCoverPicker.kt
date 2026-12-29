@@ -309,7 +309,7 @@ private fun WebCoverSearchDialog(
     fun triggerSearch(q: String) {
         val clean = q.trim()
         if (clean.isEmpty()) {
-            error = "请输入关键词再搜索"
+            error = "请输入关键词"
             return
         }
         scope.launch {
@@ -318,7 +318,7 @@ private fun WebCoverSearchDialog(
             onSearch(clean).fold(
                 onSuccess = { list ->
                     results = list
-                    if (list.isEmpty()) error = "未找到合适图片，可换个更简短的关键词"
+                    if (list.isEmpty()) error = "未找到图片"
                 },
                 onFailure = { err ->
                     error = err.message ?: "搜图失败"
@@ -336,7 +336,7 @@ private fun WebCoverSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("联网搜图") },
+        title = { Text("搜图") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -347,7 +347,7 @@ private fun WebCoverSearchDialog(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        placeholder = { Text("输入商品名 / 品牌 logo") },
+                        placeholder = { Text("关键词") },
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(

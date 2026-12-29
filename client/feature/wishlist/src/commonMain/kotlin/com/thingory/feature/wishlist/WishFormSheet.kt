@@ -160,7 +160,7 @@ fun WishFormSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PrismTonalButton(
-                        text = if (aiBusy) "AI 识别中…" else "AI 识图填表",
+                        text = if (aiBusy) "识别中…" else "AI 识图",
                         glyph = Glyphs.Sparkles,
                         enabled = !aiBusy,
                         onClick = {
@@ -177,7 +177,7 @@ fun WishFormSheet(
                                             }
                                         }
                                     },
-                                    onFailure = { err -> aiError = err.message ?: "AI 识别失败" },
+                                    onFailure = { err -> aiError = err.message ?: "识别失败" },
                                 )
                                 aiBusy = false
                             }
@@ -187,7 +187,7 @@ fun WishFormSheet(
                         modifier = Modifier.weight(1f),
                     )
                     PrismOutlinedButton(
-                        text = if (showPasteInput) "收起口令" else "粘贴口令/链接",
+                        text = if (showPasteInput) "收起" else "粘贴链接",
                         enabled = !aiBusy,
                         onClick = { showPasteInput = !showPasteInput },
                         height = 42.dp,
@@ -200,13 +200,13 @@ fun WishFormSheet(
                         PrismTextField(
                             value = pasteText,
                             onValueChange = { pasteText = it },
-                            label = "粘贴商品分享文案、标题或链接",
-                            placeholder = "如：【京东】索尼 WH-1000XM5 降噪耳机 1699元 https://...",
+                            label = "商品文案或链接",
+                            placeholder = "粘贴标题或链接",
                             singleLine = false,
                             maxLines = 4,
                         )
                         PrismTonalButton(
-                            text = if (aiBusy) "正在解析…" else "AI 提取商品信息",
+                            text = if (aiBusy) "解析中…" else "AI 解析",
                             glyph = Glyphs.Sparkles,
                             enabled = !aiBusy && pasteText.isNotBlank(),
                             onClick = {
@@ -218,7 +218,7 @@ fun WishFormSheet(
                                             applyDraft(draft)
                                             showPasteInput = false
                                         },
-                                        onFailure = { err -> aiError = err.message ?: "文本解析失败" },
+                                        onFailure = { err -> aiError = err.message ?: "解析失败" },
                                     )
                                     aiBusy = false
                                 }
@@ -239,7 +239,7 @@ fun WishFormSheet(
                 }
 
                 EntityCoverPickerSection(
-                    label = "商品封面图",
+                    label = "封面",
                     imageUri = coverImageUri,
                     defaultSearchQuery = defaultSearchQuery,
                     onSaveLocalImage = onSaveLocalImage,
@@ -264,16 +264,16 @@ fun WishFormSheet(
                     PrismTextField(
                         value = brand,
                         onValueChange = { brand = it },
-                        label = "品牌（选填）",
-                        placeholder = "如 Fujifilm / Sony",
+                        label = "品牌",
+                        placeholder = "可选",
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     PrismTextField(
                         value = model,
                         onValueChange = { model = it },
-                        label = "型号/规格（选填）",
-                        placeholder = "如 X100VI 银色",
+                        label = "型号",
+                        placeholder = "可选",
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -289,8 +289,8 @@ fun WishFormSheet(
                             priceText = it
                             if (errorText != null) errorText = null
                         },
-                        label = "心理目标价",
-                        placeholder = "低于此价提醒入手",
+                        label = "目标价",
+                        placeholder = "0.00",
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Decimal,
@@ -311,7 +311,7 @@ fun WishFormSheet(
                 PrismTextField(
                     value = productUrl,
                     onValueChange = { productUrl = it },
-                    label = "商品链接（选填）",
+                    label = "链接",
                     placeholder = "https://...",
                     singleLine = true,
                 )
@@ -319,8 +319,8 @@ fun WishFormSheet(
                 PrismTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = "备注（选填）",
-                    placeholder = "关注颜色、配置、国补/大促节点等",
+                    label = "备注",
+                    placeholder = "可选",
                     singleLine = false,
                     maxLines = 3,
                 )
